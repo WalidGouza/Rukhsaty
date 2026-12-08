@@ -25,9 +25,36 @@ to `.env` and edit it. Never commit `.env`.
 Code changes reload automatically in both the API and the frontend. Stop with `Ctrl+C`, or
 `docker compose down` (add `-v` to also delete the database volume).
 
+The API applies database migrations when it starts. Check it with
+http://localhost:8000/health.
+
+## Demo data
+
+Load the synthetic demo organization (safe to run again; it never duplicates):
+
+```bash
+docker compose exec api python -m scripts.seed
+```
+
+It creates **Atlas Demo SARL**: 4 departments, 20 employees with managers, and one demo
+account per role. All names and emails are invented (`.example` is a reserved domain).
+
+| Account | Roles | Employee |
+|---|---|---|
+| `employee@atlas-demo.example` | employee | Fatima Zahra Ouazzani, Opérations |
+| `manager@atlas-demo.example` | employee, manager | Rachid Amrani, head of Opérations |
+| `hr@atlas-demo.example` | employee, hr | Karim Berrada, Ressources humaines |
+| `finance@atlas-demo.example` | employee, finance | Salma Idrissi, Finance |
+| `admin@atlas-demo.example` | employee, admin | Nadia El Fassi, Direction |
+
+Logging in with these accounts arrives with authentication (RUK-18); passwords will come from
+environment variables, never from the code.
+
 ## Work outside Docker
 
-Backend (needs [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 itself):
+Backend (needs [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 itself). Integration
+tests need the compose database (`docker compose up -d db`) and use their own `rukhsaty_test`
+database; set `TEST_DATABASE_URL` if you changed the database credentials in `.env`.
 
 ```bash
 cd backend

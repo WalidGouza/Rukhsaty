@@ -1,0 +1,57 @@
+from sqlalchemy import func, select
+
+from app.modules.auth.models import User
+from app.modules.employees.models import Department, Employee, RoleAssignment
+from app.modules.organizations.models import Organization
+from scripts.seed import DEMO_ROLES, seed
+
+
+def _count(session, model):
+    return session.scalar(select(func.count()).select_from(model))
+
+
+def test_seed_creates_organization_departments_employees_and_demo_users(db_session):
+    assert seed(db_session) is True
+
+    assert _count(db_session, Organization) == 1
+    assert _count(db_session, Department) >= 3
+    assert 18 <= _count(db_session, Employee) <= 22
+    assert _count(db_session, User) == len(DEMO_ROLES)
+
+    managed = db_session.scalars(select(Employee).where(Employee.manager_id.is_not(None))).all()
+    assert len(managed) == _count(db_session, Employee) - 1  # everyone but the director
+
+
+def test_seed_has_one_demo_login_per_role(db_session):
+    seed(db_session)
+    for role in ("employee", "manager", "hr", "finance", "admin"):
+        user = db_session.scalar(
+            select(User).join(RoleAssignment).where(RoleAssignment.role == role)
+        )
+        assert user is not None, role
+        assert user.status == "active"
+        # Every demo user also has an employee record for "My profile"
+        assert db_session.scalar(select(Employee).where(Employee.user_id == user.id))
+
+
+def test_seed_twice_creates_no_duplicates(db_session):
+    seed(db_session)
+    counts = [_count(db_session, m) for m in (Organization, Department, Employee, User)]
+
+    assert seed(db_session) is False
+    assert [_count(db_session, m) for m in (Organization, Department, Employee, User)] == counts
+
+
+def test_seed_uses_only_reserved_example_emails(db_session):
+    seed(db_session)
+    emails = db_session.scalars(select(User.email)).all()
+    assert emails
+    assert all(email.endswith(".example") for email in emails)
+
+
+def test_br_gen_01_seeded_data_belongs_to_one_organization(db_session):
+    seed(db_session)
+    org_id = db_session.scalar(select(Organization.id))
+    for model in (Department, Employee, User, RoleAssignment):
+        org_ids = set(db_session.scalars(select(model.organization_id)).all())
+        assert org_ids == {org_id}, model.__tablename__

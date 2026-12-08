@@ -40,7 +40,11 @@ the API allows. Follow the structure of the first finished module (`leave`) when
 - Backend lint/format: `cd backend && uv run ruff check . && uv run ruff format --check .`
 - Add a backend dependency: `cd backend && uv add <package>` (`--dev` for dev-only)
 - Frontend lint / build: `cd frontend && npm run lint && npm run build`
-- New migration (once Alembic exists, RUK-16): `cd backend && uv run alembic revision --autogenerate -m "<message>"`
+- New migration: `cd backend && uv run alembic revision --autogenerate -m "<message>"` (review
+  the generated file; needs `APP_ENV` and `DATABASE_URL` set, see `.env.example`). The dev API
+  container applies migrations on start.
+- Integration tests need the compose PostgreSQL running (`docker compose up -d db`); they use
+  a separate `rukhsaty_test` database (`TEST_DATABASE_URL`).
 - Frontend tests (once a runner exists, RUK-20): `cd frontend && npm test`
 
 ## How to work on a ticket
