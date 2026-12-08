@@ -1,0 +1,77 @@
+# Rukhsaty: guide for AI coding agents
+
+Rukhsaty is a web platform for small and medium companies (first market: Morocco) to manage
+**leave**, **business travel (missions)** and **expense reimbursements**, with approval workflows,
+role-based access, an audit trail and, later, AI assistants.
+
+This file is the entry point. Read it fully before any task, then read the docs it points to.
+
+## Read before working
+| Always | When relevant |
+|---|---|
+| `docs/vision.md`: problem, users, scope, out of scope | `docs/workflows.md`: state machines for every request type |
+| `docs/glossary.md`: domain vocabulary; use these exact terms in code | `docs/roles-and-permissions.md`: who can do what |
+| `docs/business-rules.md`: numbered rules (BR-xx) | `docs/data-model.md`: entities and relations |
+| `docs/architecture.md`: layers, modules, where code goes | `docs/decisions/`: why things are the way they are |
+| `docs/roadmap.md`: what belongs to which version | `docs/ticket-template.md`: what a ticket contains |
+
+If the docs and a ticket disagree, or a ticket is ambiguous, **stop and ask**. Never guess
+business behaviour, and never edit `docs/business-rules.md` or `docs/decisions/` on your own:
+propose the change and wait for approval.
+
+## Stack (see docs/decisions/0002-tech-stack.md)
+- Backend: Python 3.12, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, pytest
+- Frontend: React + TypeScript (Vite). For any UI or design work, follow the Apple design approach
+  (Claude: use the `/apple-design` skill, see CLAUDE.md).
+- Database: PostgreSQL
+- Local dev: Docker Compose. CI/CD: GitHub Actions
+
+## Architecture in one paragraph
+Modular monolith. Each business area is a module (`auth`, `organizations`, `employees`, `leave`,
+`missions`, `expenses`, `audit`, later `ai`). Inside a module: **router → service → repository**.
+All business logic and all permission checks live in the **service layer**. Routers only parse
+input and call services. The frontend never enforces rules on its own; it only reflects what
+the API allows. Follow the structure of the first finished module (`leave`) when adding new ones.
+
+## Commands
+> Fill these in once the v0 skeleton exists. Keep them accurate.
+- Start the stack: `docker compose up`
+- Backend tests: `cd backend && pytest -q`
+- Backend lint/format: `ruff check . && ruff format --check .`
+- New migration: `cd backend && alembic revision --autogenerate -m "<message>"`
+- Frontend tests: `cd frontend && npm test`
+
+## How to work on a ticket
+1. Read the Jira ticket, every BR-xx it references and the related docs.
+2. **Propose a plan first** (files to create or change, tests to write) and wait for approval.
+3. Work on the branch the developer has checked out (naming: `feat/<JIRA-KEY>-short-name`,
+   `fix/`, `chore/`, `docs/`). Create the branch locally only if asked.
+4. Write tests from the acceptance criteria **first**, then the code. Run all tests and lint.
+5. **Never commit, push or open pull requests.** Leave all changes uncommitted for the developer to
+   review. Finish by giving a summary (what changed, how it was tested, open questions) and a
+   suggested Conventional Commit message with the ticket key, e.g.
+   `feat(leave): submit leave request [RUK-35]`. The developer commits, pushes and opens the PR.
+
+## Non-negotiable rules
+- **Never run `git commit`, `git push`, or anything that writes to GitHub** (no PRs, no
+  comments, no releases, no branch or tag pushes). The developer does all of that.
+- Implement **only** what the ticket's acceptance criteria require. No extra features, no
+  speculative refactors. Note ideas in your summary instead.
+- Every business rule you implement gets at least one test named after it,
+  e.g. `test_br_leave_01_counts_working_days_only`.
+- Every state change of a request writes an audit log entry (who, what, when, old → new).
+- Approved or paid records are never edited or deleted. They are cancelled or reversed.
+- Users and employees are **deactivated, never deleted**.
+- Every query is scoped to the current user's organization. Never return another
+  organization's data. Test this.
+- Schema changes only through Alembic migrations. Never edit an applied migration.
+- Money: store as integer minor units (centimes) plus currency code. Never use floats.
+- Dates: leave and missions use dates (no time); timestamps are stored in UTC.
+- Never commit secrets or `.env` files. Use `.env.example` with placeholder values.
+- No new dependency without saying why in your summary.
+- Data used in tests, seeds and demos is synthetic. Never put real personal data in the repo.
+
+## Definition of done
+Acceptance criteria met · tests written and passing · lint clean · migrations included ·
+docs updated if behaviour changed · changes left uncommitted with a summary and a
+suggested commit message for the developer.
