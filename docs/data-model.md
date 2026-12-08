@@ -12,7 +12,10 @@ described here once this document is finalized.
 
 ## Core (v0)
 - **organization**: name, email domain(s), timezone, default currency, settings
-- **user**: organization, email, status (invited/active/deactivated), auth data
+- **user**: organization, email, status (invited/active/deactivated), auth_user_id (the account
+  at the auth provider, decision 0005)
+- **revoked_session**: organization, user, session_id, expires_at (logged-out sessions whose
+  tokens have not expired yet, decision 0005)
 - **employee**: organization, user (nullable), first/last name, department, manager (employee), hire date, status
 - **department**: organization, name
 - **role_assignment**: user, role

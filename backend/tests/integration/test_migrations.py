@@ -2,7 +2,14 @@ from sqlalchemy import create_engine, inspect
 
 from tests.conftest import run_alembic
 
-CORE_TABLES = {"organization", "user", "employee", "department", "role_assignment"}
+CORE_TABLES = {
+    "organization",
+    "user",
+    "employee",
+    "department",
+    "role_assignment",
+    "revoked_session",
+}
 
 
 def _tables(url: str) -> set[str]:

@@ -3,9 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-import app.modules.auth.models
-import app.modules.employees.models
-import app.modules.organizations.models  # noqa: F401  (registers every table on Base.metadata)
+import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import load_settings
 from app.core.database import Base
 

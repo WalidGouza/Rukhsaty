@@ -22,7 +22,9 @@ docker compose up --build
 The stack works without any configuration. To change ports or credentials, copy `.env.example`
 to `.env` and edit it. Never commit `.env`.
 
-Code changes reload automatically in both the API and the frontend. Stop with `Ctrl+C`, or
+Code changes reload automatically in both the API and the frontend. After a dependency change
+(`package.json`, `pyproject.toml`), rebuild with `docker compose up --build -V`: `-V` renews the
+container's `node_modules` volume, which otherwise keeps the old packages. Stop with `Ctrl+C`, or
 `docker compose down` (add `-v` to also delete the database volume).
 
 The API applies database migrations when it starts. Check it with

@@ -16,6 +16,51 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-shot: prepares the "auth" schema and role the Supabase Auth server expects
+  auth-db-init:
+    image: postgres:18-alpine
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-rukhsaty}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-rukhsaty}
+      PGDATABASE: ${POSTGRES_DB:-rukhsaty}
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/auth-db-init.sql"]
+    volumes:
+      - ./docker/auth-db-init.sql:/auth-db-init.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Supabase Auth (GoTrue): passwords, sessions and tokens. Our API talks to it; the browser doesn't.
+  auth:
+    image: supabase/gotrue:v2.199.0
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://localhost:${AUTH_PORT:-9999}
+      GOTRUE_SITE_URL: http://localhost:${WEB_PORT:-5173}
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://${POSTGRES_USER:-rukhsaty}:${POSTGRES_PASSWORD:-rukhsaty}@db:5432/${POSTGRES_DB:-rukhsaty}?search_path=auth
+      GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      # Invite-only product: no public sign-up; accounts are created through the admin API
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+    ports:
+      - "${AUTH_PORT:-9999}:9999"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      auth-db-init:
+        condition: service_completed_successfully
+
   api:
     build: ./backend
     # Dev only: apply migrations, then start with auto-reload
@@ -23,6 +68,10 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-dev}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rukhsaty}:${POSTGRES_PASSWORD:-rukhsaty}@db:5432/${POSTGRES_DB:-rukhsaty}
+      AUTH_URL: http://auth:9999
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
+      # Only read by the seed script; no default on purpose
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
@@ -30,11 +79,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      auth:
+        condition: service_healthy
 
   web:
     build: ./frontend
     environment:
       VITE_USE_POLLING: "true"
+      VITE_API_PROXY_TARGET: http://api:8000
     ports:
       - "${WEB_PORT:-5173}:5173"
     volumes:

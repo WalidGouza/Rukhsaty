@@ -2,9 +2,15 @@ import sys
 
 from fastapi import FastAPI
 
+from app import models as _models  # noqa: F401  (registers every table before the first query)
 from app.core import health
 from app.core.config import ConfigError, Settings, load_settings
 from app.core.database import make_engine
+from app.core.errors import register_error_handlers
+from app.modules.auth import router as auth_router
+from app.modules.auth.provider import SupabaseAuth
+from app.modules.auth.rate_limit import RateLimiter
+from app.modules.employees import router as employees_router
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -17,7 +23,12 @@ def create_app(settings: Settings) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = make_engine(settings.database_url)
+    app.state.auth_provider = SupabaseAuth(settings.auth_url, settings.auth_jwt_secret)
+    app.state.login_limiter = RateLimiter()
+    register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth_router.router)
+    app.include_router(employees_router.router)
     return app
 
 

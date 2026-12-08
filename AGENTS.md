@@ -45,7 +45,8 @@ the API allows. Follow the structure of the first finished module (`leave`) when
   container applies migrations on start.
 - Integration tests need the compose PostgreSQL running (`docker compose up -d db`); they use
   a separate `rukhsaty_test` database (`TEST_DATABASE_URL`).
-- Frontend tests (once a runner exists, RUK-20): `cd frontend && npm test`
+- Frontend tests (Vitest): `cd frontend && npm test`
+- CI (`.github/workflows/ci.yml`) runs all of the above on every pull request and push to main.
 
 ## How to work on a ticket
 1. Read the Jira ticket, every BR-xx it references and the related docs.

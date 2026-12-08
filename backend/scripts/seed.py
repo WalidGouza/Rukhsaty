@@ -2,9 +2,10 @@
 
 Run from backend/:  uv run python -m scripts.seed   (or in Docker: docker compose exec api python -m scripts.seed)
 Every name and email here is invented. Emails use the reserved .example domain.
-Demo logins (passwords) are created with the auth provider in RUK-18.
+Demo logins are created at the auth provider with the password from DEMO_PASSWORD (never in code).
 """
 
+import os
 from datetime import date
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import load_settings
 from app.core.database import make_engine
 from app.modules.auth.models import User
+from app.modules.auth.provider import EmailAlreadyRegistered, SupabaseAuth
 from app.modules.employees.models import Department, Employee, RoleAssignment
 from app.modules.organizations.models import Organization
 
@@ -94,11 +96,36 @@ def seed(session: Session) -> bool:
     return True
 
 
+def ensure_demo_logins(session: Session, provider: SupabaseAuth, password: str) -> int:
+    """Gives every demo user without a login an account at the auth provider. Returns how many."""
+    demo_emails = [f"{login}@{EMAIL_DOMAIN}" for login in DEMO_ROLES]
+    users = session.scalars(
+        select(User).where(User.email.in_(demo_emails), User.auth_user_id.is_(None))
+    ).all()
+    for user in users:
+        try:
+            user.auth_user_id = provider.admin_create_user(user.email, password)
+        except EmailAlreadyRegistered:
+            # Account kept from an earlier run: find its id by signing in once
+            tokens = provider.password_sign_in(user.email, password)
+            provider.sign_out(tokens.access_token)
+            user.auth_user_id = tokens.user_id
+    session.flush()
+    return len(users)
+
+
 def main() -> None:
-    engine = make_engine(load_settings().database_url)
+    settings = load_settings()
+    engine = make_engine(settings.database_url)
+    password = os.environ.get("DEMO_PASSWORD", "")
     with Session(engine) as session, session.begin():
         created = seed(session)
-    print("Demo data created." if created else "Demo data already present, nothing changed.")
+        print("Demo data created." if created else "Demo data already present.")
+        if not password:
+            print("DEMO_PASSWORD is not set: demo accounts have no login. Set it in .env.")
+            return
+        provider = SupabaseAuth(settings.auth_url, settings.auth_jwt_secret)
+        print(f"Demo logins created: {ensure_demo_logins(session, provider, password)}.")
 
 
 if __name__ == "__main__":
