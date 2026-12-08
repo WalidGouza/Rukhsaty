@@ -20,7 +20,7 @@ business behaviour, and never edit `docs/business-rules.md` or `docs/decisions/`
 propose the change and wait for approval.
 
 ## Stack (see docs/decisions/0002-tech-stack.md)
-- Backend: Python 3.12, FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, pytest
+- Backend: Python 3.14 (managed with uv), FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, pytest, ruff
 - Frontend: React + TypeScript (Vite). For any UI or design work, follow the Apple design approach
   (Claude: use the `/apple-design` skill, see CLAUDE.md).
 - Database: PostgreSQL
@@ -34,12 +34,14 @@ input and call services. The frontend never enforces rules on its own; it only r
 the API allows. Follow the structure of the first finished module (`leave`) when adding new ones.
 
 ## Commands
-> Fill these in once the v0 skeleton exists. Keep them accurate.
-- Start the stack: `docker compose up`
-- Backend tests: `cd backend && pytest -q`
-- Backend lint/format: `ruff check . && ruff format --check .`
-- New migration: `cd backend && alembic revision --autogenerate -m "<message>"`
-- Frontend tests: `cd frontend && npm test`
+> Keep these accurate. Backend uses uv; run backend commands from `backend/`.
+- Start the stack: `docker compose up --build` (frontend :5173, API :8000, PostgreSQL :5433)
+- Backend tests: `cd backend && uv run pytest -q`
+- Backend lint/format: `cd backend && uv run ruff check . && uv run ruff format --check .`
+- Add a backend dependency: `cd backend && uv add <package>` (`--dev` for dev-only)
+- Frontend lint / build: `cd frontend && npm run lint && npm run build`
+- New migration (once Alembic exists, RUK-16): `cd backend && uv run alembic revision --autogenerate -m "<message>"`
+- Frontend tests (once a runner exists, RUK-20): `cd frontend && npm test`
 
 ## How to work on a ticket
 1. Read the Jira ticket, every BR-xx it references and the related docs.

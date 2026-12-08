@@ -1,0 +1,24 @@
+[project]
+name = "rukhsaty-backend"
+version = "0.1.0"
+description = "Rukhsaty API"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
