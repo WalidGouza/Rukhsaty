@@ -1,4 +1,5 @@
-# Local development stack. Defaults work without a .env file; see .env.example to override.
+# Local services for development: PostgreSQL and Supabase Auth. The API and the frontend run
+# directly on your machine (see README). Settings come from .env (see .env.example).
 services:
   db:
     image: postgres:18-alpine
@@ -31,14 +32,14 @@ services:
       db:
         condition: service_healthy
 
-  # Supabase Auth (GoTrue): passwords, sessions and tokens. Our API talks to it; the browser doesn't.
+  # Supabase Auth (GoTrue): passwords, sessions and tokens. Our API talks to it; the browser does not.
   auth:
     image: supabase/gotrue:v2.199.0
     environment:
       GOTRUE_API_HOST: 0.0.0.0
       GOTRUE_API_PORT: 9999
       API_EXTERNAL_URL: http://localhost:${AUTH_PORT:-9999}
-      GOTRUE_SITE_URL: http://localhost:${WEB_PORT:-5173}
+      GOTRUE_SITE_URL: http://localhost:5173
       GOTRUE_DB_DRIVER: postgres
       GOTRUE_DB_DATABASE_URL: postgres://${POSTGRES_USER:-rukhsaty}:${POSTGRES_PASSWORD:-rukhsaty}@db:5432/${POSTGRES_DB:-rukhsaty}?search_path=auth
       GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
@@ -60,40 +61,6 @@ services:
     depends_on:
       auth-db-init:
         condition: service_completed_successfully
-
-  api:
-    build: ./backend
-    # Dev only: apply migrations, then start with auto-reload
-    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
-    environment:
-      APP_ENV: ${APP_ENV:-dev}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rukhsaty}:${POSTGRES_PASSWORD:-rukhsaty}@db:5432/${POSTGRES_DB:-rukhsaty}
-      AUTH_URL: http://auth:9999
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-dev-only-insecure-jwt-secret-change-me}
-      # Only read by the seed script; no default on purpose
-      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
-    ports:
-      - "${API_PORT:-8000}:8000"
-    volumes:
-      - ./backend:/app
-    depends_on:
-      db:
-        condition: service_healthy
-      auth:
-        condition: service_healthy
-
-  web:
-    build: ./frontend
-    environment:
-      VITE_USE_POLLING: "true"
-      VITE_API_PROXY_TARGET: http://api:8000
-    ports:
-      - "${WEB_PORT:-5173}:5173"
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    depends_on:
-      - api
 
 volumes:
   db-data:

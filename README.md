@@ -6,40 +6,51 @@ project is built.
 
 ## Run locally
 
-Prerequisite: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine
-with Compose v2).
+The API and the frontend run directly on your machine. Docker only runs PostgreSQL and
+Supabase Auth.
+
+Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/),
+[uv](https://docs.astral.sh/uv/) (it installs Python 3.14 itself) and Node.js 24.
+
+**Once:**
 
 ```bash
-docker compose up --build
+cp .env.example .env              # then set AUTH_JWT_SECRET and DEMO_PASSWORD
+cd backend && uv sync && cd ..
+cd frontend && npm ci && cd ..
 ```
 
-| Service | URL |
-|---|---|
-| Frontend (Vite dev server) | http://localhost:5173 |
-| API | http://localhost:8000 (interactive docs: http://localhost:8000/docs) |
-| PostgreSQL | `localhost:5433`, user / password / database `rukhsaty` |
+**Each time**, in three terminals:
 
-The stack works without any configuration. To change ports or credentials, copy `.env.example`
-to `.env` and edit it. Never commit `.env`.
+```bash
+# 1. PostgreSQL (localhost:5433) and Supabase Auth (localhost:9999)
+docker compose up
 
-Code changes reload automatically in both the API and the frontend. After a dependency change
-(`package.json`, `pyproject.toml`), rebuild with `docker compose up --build -V`: `-V` renews the
-container's `node_modules` volume, which otherwise keeps the old packages. Stop with `Ctrl+C`, or
-`docker compose down` (add `-v` to also delete the database volume).
+# 2. API on http://localhost:8000 (docs: /docs, health: /health), reloads on save
+cd backend
+uv run --env-file ../.env alembic upgrade head
+uv run --env-file ../.env uvicorn app.main:app --reload
 
-The API applies database migrations when it starts. Check it with
-http://localhost:8000/health.
+# 3. Frontend on http://localhost:5173, reloads on save; /api is proxied to the API
+cd frontend
+npm run dev
+```
+
+Stop with `Ctrl+C`. `docker compose down -v` also deletes the database volume.
 
 ## Demo data
 
-Load the synthetic demo organization (safe to run again; it never duplicates):
+Load the synthetic demo organization and its demo logins (safe to run again; it never
+duplicates):
 
 ```bash
-docker compose exec api python -m scripts.seed
+cd backend
+uv run --env-file ../.env python -m scripts.seed
 ```
 
 It creates **Atlas Demo SARL**: 4 departments, 20 employees with managers, and one demo
-account per role. All names and emails are invented (`.example` is a reserved domain).
+account per role, all with the password from `DEMO_PASSWORD` in `.env`. All names and emails
+are invented (`.example` is a reserved domain).
 
 | Account | Roles | Employee |
 |---|---|---|
@@ -49,29 +60,18 @@ account per role. All names and emails are invented (`.example` is a reserved do
 | `finance@atlas-demo.example` | employee, finance | Salma Idrissi, Finance |
 | `admin@atlas-demo.example` | employee, admin | Nadia El Fassi, Direction |
 
-Logging in with these accounts arrives with authentication (RUK-18); passwords will come from
-environment variables, never from the code.
+## Tests and lint
 
-## Work outside Docker
-
-Backend (needs [uv](https://docs.astral.sh/uv/); uv installs Python 3.14 itself). Integration
-tests need the compose database (`docker compose up -d db`) and use their own `rukhsaty_test`
-database; set `TEST_DATABASE_URL` if you changed the database credentials in `.env`.
+Integration tests need PostgreSQL running (`docker compose up -d db`) and use their own
+`rukhsaty_test` database (`TEST_DATABASE_URL`).
 
 ```bash
 cd backend
-uv sync
-uv run pytest -q
+uv run --env-file ../.env pytest -q
 uv run ruff check . && uv run ruff format --check .
-```
 
-Frontend (needs Node.js 24):
-
-```bash
 cd frontend
-npm ci
-npm run lint
-npm run build
+npm run lint && npm test && npm run build
 ```
 
 ## Project layout

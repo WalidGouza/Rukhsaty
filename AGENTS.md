@@ -34,17 +34,22 @@ input and call services. The frontend never enforces rules on its own; it only r
 the API allows. Follow the structure of the first finished module (`leave`) when adding new ones.
 
 ## Commands
-> Keep these accurate. Backend uses uv; run backend commands from `backend/`.
-- Start the stack: `docker compose up --build` (frontend :5173, API :8000, PostgreSQL :5433)
-- Backend tests: `cd backend && uv run pytest -q`
+> Keep these accurate. Docker is for deployment and local services only: in dev, the API and
+> the frontend run directly. Backend uses uv; run backend commands from `backend/`, with
+> `--env-file ../.env` (copy `.env.example` to `.env` first).
+- Local services (PostgreSQL :5433, Supabase Auth :9999): `docker compose up`
+- Run the API (:8000): `cd backend && uv run --env-file ../.env uvicorn app.main:app --reload`
+- Run the frontend (:5173, proxies `/api` to the API): `cd frontend && npm run dev`
+- Apply migrations: `cd backend && uv run --env-file ../.env alembic upgrade head`
+- Seed demo data and logins: `cd backend && uv run --env-file ../.env python -m scripts.seed`
+- Backend tests: `cd backend && uv run --env-file ../.env pytest -q`
 - Backend lint/format: `cd backend && uv run ruff check . && uv run ruff format --check .`
 - Add a backend dependency: `cd backend && uv add <package>` (`--dev` for dev-only)
 - Frontend lint / build: `cd frontend && npm run lint && npm run build`
-- New migration: `cd backend && uv run alembic revision --autogenerate -m "<message>"` (review
-  the generated file; needs `APP_ENV` and `DATABASE_URL` set, see `.env.example`). The dev API
-  container applies migrations on start.
-- Integration tests need the compose PostgreSQL running (`docker compose up -d db`); they use
-  a separate `rukhsaty_test` database (`TEST_DATABASE_URL`).
+- New migration: `cd backend && uv run --env-file ../.env alembic revision --autogenerate -m "<message>"`
+  (review the generated file).
+- Integration tests need PostgreSQL running (`docker compose up -d db`); they use a separate
+  `rukhsaty_test` database (`TEST_DATABASE_URL`).
 - Frontend tests (Vitest): `cd frontend && npm test`
 - CI (`.github/workflows/ci.yml`) runs all of the above on every pull request and push to main.
 

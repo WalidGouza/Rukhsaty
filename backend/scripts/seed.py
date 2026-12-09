@@ -1,6 +1,6 @@
 """Synthetic demo data: one organization, departments, ~20 employees and one demo user per role.
 
-Run from backend/:  uv run python -m scripts.seed   (or in Docker: docker compose exec api python -m scripts.seed)
+Run from backend/:  uv run --env-file ../.env python -m scripts.seed
 Every name and email here is invented. Emails use the reserved .example domain.
 Demo logins are created at the auth provider with the password from DEMO_PASSWORD (never in code).
 """
