@@ -1,0 +1,121 @@
+import uuid
+from datetime import date as Date
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LeaveTypeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    uses_balance: bool
+    accrual_days_per_month: Decimal | None = Field(default=None, ge=0, le=31, decimal_places=2)
+    carry_over_limit: Decimal | None = Field(default=None, ge=0, le=366, multiple_of=0.5)
+    half_days_allowed: bool = True
+    requires_document: bool = False
+    fixed_days_per_event: Decimal | None = Field(default=None, gt=0, le=366, multiple_of=0.5)
+    backdating_limit_days: int = Field(default=0, ge=0, le=365)
+
+
+class LeaveType(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    uses_balance: bool
+    accrual_days_per_month: float | None
+    carry_over_limit: float | None
+    half_days_allowed: bool
+    requires_document: bool
+    fixed_days_per_event: float | None
+    backdating_limit_days: int
+    archived: bool
+
+
+class RequestIn(BaseModel):
+    leave_type_id: uuid.UUID
+    start_date: Date
+    end_date: Date
+    start_half: bool = False  # starts in the afternoon
+    end_half: bool = False  # ends at noon
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class Preview(BaseModel):
+    working_days: float
+
+
+class Request(BaseModel):
+    id: uuid.UUID
+    leave_type_id: uuid.UUID
+    leave_type: str
+    start_date: Date
+    end_date: Date
+    start_half: bool
+    end_half: bool
+    working_days: float
+    status: str
+    reason: str | None
+    decision_comment: str | None
+    decided_at: datetime | None
+    created_at: datetime
+
+
+class HistoryEntry(BaseModel):
+    action: str
+    actor: str | None
+    old_status: str | None
+    new_status: str | None
+    comment: str | None
+    at: datetime
+
+
+class InboxItem(BaseModel):
+    request: Request
+    employee: str
+    department: str | None
+    available_after_approval: float | None  # None: the type has no balance
+    absent_colleagues: list[str]
+
+
+class ApprovedItem(BaseModel):
+    request: Request
+    employee: str
+
+
+class BalanceEntry(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: str
+    days: float
+    reason: str | None
+    created_at: datetime
+
+
+class Balance(BaseModel):
+    leave_type_id: uuid.UUID
+    leave_type: str
+    uses_balance: bool
+    opening: float
+    accrued: float
+    adjustments: float
+    approved: float
+    pending: float
+    available: float | None  # None for types without a balance: only days taken count
+    entries: list[BalanceEntry]
+
+
+class OpeningBalanceIn(BaseModel):
+    employee_id: uuid.UUID
+    leave_type_id: uuid.UUID
+    period: int = Field(ge=2000, le=2100)
+    days: Decimal = Field(ge=0, le=366, multiple_of=0.5)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class DecisionIn(BaseModel):
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+class HrCancelIn(BaseModel):
+    reason: str = Field(max_length=1000)

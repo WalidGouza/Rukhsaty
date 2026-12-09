@@ -40,8 +40,8 @@ Stop with `Ctrl+C`. `docker compose down -v` also deletes the database volume.
 
 ## Demo data
 
-Load the synthetic demo organization and its demo logins (safe to run again; it never
-duplicates):
+Load the synthetic demo organization, its leave data and its demo logins (safe to run again;
+it never duplicates):
 
 ```bash
 cd backend
@@ -49,7 +49,10 @@ uv run --env-file ../.env python -m scripts.seed
 ```
 
 It creates **Atlas Demo SARL**: 4 departments, 20 employees with managers, and one demo
-account per role, all with the password from `DEMO_PASSWORD` in `.env`. All names and emails
+account per role, all with the password from `DEMO_PASSWORD` in `.env`. Leave data: four leave
+types (annual at 1.5 days a month, sick, unpaid, exceptional; placeholder values to verify),
+Moroccan public holidays for 2026 and 2027 (Islamic dates are estimates), 18-day opening
+balances, and a few requests waiting in the manager's inbox. All names and emails
 are invented (`.example` is a reserved domain).
 
 | Account | Roles | Employee |
@@ -59,6 +62,11 @@ are invented (`.example` is a reserved domain).
 | `hr@atlas-demo.example` | employee, hr | Karim Berrada, Ressources humaines |
 | `finance@atlas-demo.example` | employee, finance | Salma Idrissi, Finance |
 | `admin@atlas-demo.example` | employee, admin | Nadia El Fassi, Direction |
+
+Try the leave loop: sign in as `employee@…` and request leave on **Mes congés**, then as
+`manager@…` approve or reject it on **Approbations**. `hr@…` also sees every request without
+a manager and can cancel approved leave. HR settings (leave types, holidays, rest days,
+opening balances) have no screens yet: use the API docs at http://localhost:8000/docs.
 
 ## Tests and lint
 

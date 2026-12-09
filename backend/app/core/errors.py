@@ -15,6 +15,11 @@ class NotAuthenticated(DomainError):
     code = "not_authenticated"
 
 
+class Forbidden(DomainError):
+    status_code = 403
+    code = "forbidden"
+
+
 async def _domain_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)
     return JSONResponse({"error": exc.code}, status_code=exc.status_code)

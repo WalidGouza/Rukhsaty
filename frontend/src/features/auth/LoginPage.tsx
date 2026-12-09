@@ -18,7 +18,7 @@ export default function LoginPage() {
         method: 'POST',
         body: JSON.stringify({ email: form.get('email'), password: form.get('password') }),
       })
-      navigate('/profile', { replace: true })
+      navigate('/leave', { replace: true })
     } catch (err) {
       setError(errorMessage(err instanceof ApiError ? err.code : undefined))
       setSubmitting(false)

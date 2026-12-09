@@ -1,0 +1,94 @@
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.database import Base, OrganizationScoped
+
+# Statuses from docs/workflows.md
+REQUEST_STATUSES = ("DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED")
+ENTRY_KINDS = ("opening", "accrual", "adjustment", "carry_over", "expiry")
+
+# Days are counted to the half day
+Days = Numeric(5, 1)
+
+
+class LeaveType(OrganizationScoped, Base):
+    __tablename__ = "leave_type"
+
+    name: Mapped[str] = mapped_column(String(80))
+    uses_balance: Mapped[bool]
+    accrual_days_per_month: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    carry_over_limit: Mapped[Decimal | None] = mapped_column(Days)
+    half_days_allowed: Mapped[bool] = mapped_column(default=True)
+    requires_document: Mapped[bool] = mapped_column(default=False)
+    fixed_days_per_event: Mapped[Decimal | None] = mapped_column(Days)
+    backdating_limit_days: Mapped[int] = mapped_column(SmallInteger, default=0)
+    archived: Mapped[bool] = mapped_column(default=False)
+
+    __table_args__ = (UniqueConstraint("organization_id", "name"),)
+
+
+class LeaveBalanceEntry(OrganizationScoped, Base):
+    """The balance ledger: balances are sums of entries, never a stored number (BR-LEAVE-05)."""
+
+    __tablename__ = "leave_balance_entry"
+
+    employee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("employee.id", ondelete="RESTRICT"), index=True
+    )
+    leave_type_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("leave_type.id", ondelete="RESTRICT")
+    )
+    period: Mapped[int] = mapped_column(SmallInteger)  # calendar year (open question Q2)
+    kind: Mapped[str] = mapped_column(String(20))
+    days: Mapped[Decimal] = mapped_column(Days)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="RESTRICT")
+    )
+
+    __table_args__ = (CheckConstraint(f"kind IN {ENTRY_KINDS}", name="kind"),)
+
+
+class LeaveRequest(OrganizationScoped, Base):
+    __tablename__ = "leave_request"
+
+    employee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("employee.id", ondelete="RESTRICT"), index=True
+    )
+    leave_type_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("leave_type.id", ondelete="RESTRICT")
+    )
+    start_date: Mapped[date]
+    end_date: Mapped[date]
+    start_half: Mapped[bool] = mapped_column(default=False)  # starts in the afternoon
+    end_half: Mapped[bool] = mapped_column(default=False)  # ends at noon
+    working_days: Mapped[Decimal] = mapped_column(Days)
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    reason: Mapped[str | None] = mapped_column(Text)
+    # Who decides, fixed at submission (BR-GEN-07). None: HR decides.
+    approver_employee_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("employee.id", ondelete="RESTRICT"), index=True
+    )
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="RESTRICT")
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_comment: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint(f"status IN {REQUEST_STATUSES}", name="status"),
+        CheckConstraint("end_date >= start_date", name="dates"),
+    )

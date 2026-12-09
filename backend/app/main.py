@@ -11,6 +11,8 @@ from app.modules.auth import router as auth_router
 from app.modules.auth.provider import SupabaseAuth
 from app.modules.auth.rate_limit import RateLimiter
 from app.modules.employees import router as employees_router
+from app.modules.leave import router as leave_router
+from app.modules.organizations import router as organizations_router
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -29,6 +31,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth_router.router)
     app.include_router(employees_router.router)
+    app.include_router(organizations_router.router)
+    app.include_router(leave_router.router)
     return app
 
 

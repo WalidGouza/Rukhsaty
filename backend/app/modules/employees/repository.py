@@ -45,3 +45,44 @@ def list_roles(session: Session, organization_id: uuid.UUID, user_id: uuid.UUID)
             )
         )
     )
+
+
+def list_employees(
+    session: Session, organization_id: uuid.UUID, employee_ids: set[uuid.UUID]
+) -> list[Employee]:
+    if not employee_ids:
+        return []
+    return list(
+        session.scalars(
+            select(Employee).where(
+                Employee.organization_id == organization_id, Employee.id.in_(employee_ids)
+            )
+        )
+    )
+
+
+def list_employees_by_user(
+    session: Session, organization_id: uuid.UUID, user_ids: set[uuid.UUID]
+) -> list[Employee]:
+    if not user_ids:
+        return []
+    return list(
+        session.scalars(
+            select(Employee).where(
+                Employee.organization_id == organization_id, Employee.user_id.in_(user_ids)
+            )
+        )
+    )
+
+
+def list_department_employee_ids(
+    session: Session, organization_id: uuid.UUID, department_id: uuid.UUID
+) -> list[uuid.UUID]:
+    return list(
+        session.scalars(
+            select(Employee.id).where(
+                Employee.organization_id == organization_id,
+                Employee.department_id == department_id,
+            )
+        )
+    )

@@ -20,14 +20,14 @@ described here once this document is finalized.
 - **department**: organization, name
 - **role_assignment**: user, role
 - **invitation**: organization, email, roles, token hash, expires_at, accepted_at
-- **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp
+- **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp (`created_at`). Append-only: a database trigger refuses UPDATE and DELETE (BR-GEN-02)
 
 ## Leave (v1)
-- **weekly_rest_day** / organization setting
+- **weekly rest days**: `organization.settings.weekly_rest_days`, ISO weekdays (default Saturday and Sunday)
 - **public_holiday**: organization, date, name
-- **leave_type**: organization, name, uses_balance, accrual rule, carry-over limit, requires_document, fixed_days_per_event
-- **leave_balance_entry** (ledger): employee, leave type, period, kind (opening/accrual/adjustment/carry-over/expiry), days, reason
-- **leave_request**: employee, leave type, start date, end date, half-day flags, working days, status, reason, decided_by, decided_at, decision comment
+- **leave_type**: organization, name, uses_balance, accrual_days_per_month, carry_over_limit, half_days_allowed, requires_document, fixed_days_per_event, backdating_limit_days, archived (types are archived, never deleted)
+- **leave_balance_entry** (ledger): employee, leave type, period (calendar year until Q2 is answered), kind (opening/accrual/adjustment/carry_over/expiry), days, reason, created_by
+- **leave_request**: employee, leave type, start date, end date, half-day flags (start_half = starts in the afternoon, end_half = ends at noon), working days (to the half day, fixed at submission), status, reason, approver (fixed at submission, BR-GEN-07; empty means HR), decided_by, decided_at, decision comment
 - **delegation**: delegator, delegate, start date, end date
 
 Balances are computed from a **ledger** of entries rather than stored as a single number that gets

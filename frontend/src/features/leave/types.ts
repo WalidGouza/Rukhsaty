@@ -1,0 +1,51 @@
+export type LeaveType = {
+  id: string
+  name: string
+  uses_balance: boolean
+  half_days_allowed: boolean
+}
+
+export type LeaveRequest = {
+  id: string
+  leave_type_id: string
+  leave_type: string
+  start_date: string
+  end_date: string
+  start_half: boolean
+  end_half: boolean
+  working_days: number
+  status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  reason: string | null
+  decision_comment: string | null
+}
+
+export type Balance = {
+  leave_type_id: string
+  leave_type: string
+  uses_balance: boolean
+  opening: number
+  accrued: number
+  adjustments: number
+  approved: number
+  pending: number
+  available: number | null
+  entries: { kind: string; days: number; reason: string | null; created_at: string }[]
+}
+
+export type HistoryEntry = {
+  action: string
+  actor: string | null
+  new_status: string | null
+  comment: string | null
+  at: string
+}
+
+export type InboxItem = {
+  request: LeaveRequest
+  employee: string
+  department: string | null
+  available_after_approval: number | null
+  absent_colleagues: string[]
+}
+
+export type ApprovedItem = { request: LeaveRequest; employee: string }

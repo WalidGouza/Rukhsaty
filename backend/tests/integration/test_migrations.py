@@ -9,6 +9,11 @@ CORE_TABLES = {
     "department",
     "role_assignment",
     "revoked_session",
+    "audit_log",
+    "public_holiday",
+    "leave_type",
+    "leave_balance_entry",
+    "leave_request",
 }
 
 

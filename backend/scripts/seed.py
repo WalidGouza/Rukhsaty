@@ -1,4 +1,5 @@
-"""Synthetic demo data: one organization, departments, ~20 employees and one demo user per role.
+"""Synthetic demo data: one organization, departments, ~20 employees, one demo user per role,
+and leave settings, balances and requests.
 
 Run from backend/:  uv run --env-file ../.env python -m scripts.seed
 Every name and email here is invented. Emails use the reserved .example domain.
@@ -6,17 +7,22 @@ Demo logins are created at the auth provider with the password from DEMO_PASSWOR
 """
 
 import os
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import load_settings
 from app.core.database import make_engine
+from app.modules.audit import service as audit
 from app.modules.auth.models import User
 from app.modules.auth.provider import EmailAlreadyRegistered, SupabaseAuth
+from app.modules.employees import service as employees
 from app.modules.employees.models import Department, Employee, RoleAssignment
-from app.modules.organizations.models import Organization
+from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
+from app.modules.leave.service import count_working_days
+from app.modules.organizations.models import Organization, PublicHoliday
 
 ORGANIZATION_NAME = "Atlas Demo SARL"
 EMAIL_DOMAIN = "atlas-demo.example"
@@ -96,6 +102,157 @@ def seed(session: Session) -> bool:
     return True
 
 
+# Default leave types. Placeholder values to verify (open questions Q1-Q4, Q7): HR edits them.
+LEAVE_TYPES = [
+    # name, uses balance, accrual days/month, half days, requires document, fixed days, backdating
+    ("Congé annuel", True, Decimal("1.5"), True, False, None, 0),
+    ("Congé maladie", False, None, True, True, None, 3),
+    ("Congé sans solde", False, None, True, False, None, 0),
+    ("Congé exceptionnel", False, None, False, False, Decimal(4), 0),
+]
+ANNUAL = "Congé annuel"
+OPENING_DAYS = Decimal(18)  # 1.5 days x 12 months, until monthly accrual exists (RUK-32)
+
+_ESTIMATED = " (date estimée, à vérifier)"  # Islamic holidays follow the lunar calendar (Q10)
+_FIXED = [
+    ("01-01", "Nouvel an"),
+    ("01-11", "Manifeste de l'indépendance"),
+    ("01-14", "Nouvel an amazigh"),
+    ("05-01", "Fête du travail"),
+    ("07-30", "Fête du Trône"),
+    ("08-14", "Allégeance Oued Eddahab"),
+    ("08-20", "Révolution du Roi et du peuple"),
+    ("08-21", "Fête de la jeunesse"),
+    ("10-31", "Fête de l'unité"),
+    ("11-06", "Marche verte"),
+    ("11-18", "Fête de l'indépendance"),
+]
+_ISLAMIC = {
+    2026: [
+        ("03-20", "Aïd al-Fitr"),
+        ("03-21", "Aïd al-Fitr"),
+        ("05-27", "Aïd al-Adha"),
+        ("05-28", "Aïd al-Adha"),
+        ("06-16", "1er Moharram"),
+        ("08-25", "Aïd al-Mawlid"),
+        ("08-26", "Aïd al-Mawlid"),
+    ],
+    2027: [
+        ("03-10", "Aïd al-Fitr"),
+        ("03-11", "Aïd al-Fitr"),
+        ("05-17", "Aïd al-Adha"),
+        ("05-18", "Aïd al-Adha"),
+        ("06-06", "1er Moharram"),
+        ("08-15", "Aïd al-Mawlid"),
+        ("08-16", "Aïd al-Mawlid"),
+    ],
+}
+HOLIDAYS = [
+    (date.fromisoformat(f"{year}-{day}"), name) for year in (2026, 2027) for day, name in _FIXED
+] + [
+    (date.fromisoformat(f"{year}-{day}"), name + _ESTIMATED)
+    for year, days in _ISLAMIC.items()
+    for day, name in days
+]
+
+# Demo requests: (first name, weeks after next Monday, length in days, status)
+DEMO_REQUESTS = [
+    ("Fatima Zahra", 1, 5, "SUBMITTED"),
+    ("Mehdi", 1, 2, "APPROVED"),
+    ("Laila", 2, 2, "SUBMITTED"),
+    ("Fatima Zahra", -2, 2, "APPROVED"),
+]
+
+
+def seed_leave(session: Session, today: date | None = None) -> bool:
+    """Leave settings, opening balances and a few requests for the demo organization.
+    Returns False, changing nothing, if leave types already exist."""
+    org = session.scalar(select(Organization).where(Organization.name == ORGANIZATION_NAME))
+    if org is None or session.scalar(select(LeaveType).where(LeaveType.organization_id == org.id)):
+        return False
+
+    org.settings = {**org.settings, "weekly_rest_days": [6, 7]}
+    session.add_all(
+        PublicHoliday(organization_id=org.id, holiday_date=day, name=name) for day, name in HOLIDAYS
+    )
+    types = {}
+    for name, uses_balance, accrual, halves, document, fixed, backdating in LEAVE_TYPES:
+        types[name] = LeaveType(
+            organization_id=org.id,
+            name=name,
+            uses_balance=uses_balance,
+            accrual_days_per_month=accrual,
+            half_days_allowed=halves,
+            requires_document=document,
+            fixed_days_per_event=fixed,
+            backdating_limit_days=backdating,
+        )
+    session.add_all(types.values())
+    session.flush()
+
+    staff = session.scalars(select(Employee).where(Employee.organization_id == org.id)).all()
+    session.add_all(
+        LeaveBalanceEntry(
+            organization_id=org.id,
+            employee_id=employee.id,
+            leave_type_id=types[ANNUAL].id,
+            period=year,
+            kind="opening",
+            days=OPENING_DAYS,
+            reason="Solde d'ouverture (démo)",
+        )
+        for employee in staff
+        for year in (2026, 2027)
+    )
+
+    today = today or date.today()
+    next_monday = today + timedelta(days=7 - today.weekday())
+    holidays = {day for day, _ in HOLIDAYS}
+    by_name = {e.first_name: e for e in staff}
+    for first_name, weeks, length, status in DEMO_REQUESTS:
+        employee = by_name[first_name]
+        start = next_monday + timedelta(weeks=weeks)
+        end = start + timedelta(days=length - 1)
+        approver = employees.find_approver(session, employee)
+        request = LeaveRequest(
+            organization_id=org.id,
+            employee_id=employee.id,
+            leave_type_id=types[ANNUAL].id,
+            start_date=start,
+            end_date=end,
+            working_days=count_working_days(
+                start,
+                end,
+                start_half=False,
+                end_half=False,
+                rest_days=frozenset({6, 7}),
+                holidays=holidays,
+            ),
+            status=status,
+            approver_employee_id=approver.id if approver else None,
+        )
+        session.add(request)
+        session.flush()
+        steps = [("submit", "DRAFT", "SUBMITTED", employee.user_id)]
+        if status == "APPROVED":
+            request.decided_by_user_id = approver.user_id if approver else None
+            request.decided_at = datetime.now(UTC)
+            steps.append(("approve", "SUBMITTED", "APPROVED", request.decided_by_user_id))
+        for action, old, new, actor in steps:
+            audit.record(
+                session,
+                organization_id=org.id,
+                actor_user_id=actor,
+                action=f"leave_request.{action}",
+                entity_type="leave_request",
+                entity_id=request.id,
+                old={"status": old},
+                new={"status": new, "working_days": request.working_days, "comment": None},
+            )
+    session.flush()
+    return True
+
+
 def ensure_demo_logins(session: Session, provider: SupabaseAuth, password: str) -> int:
     """Gives every demo user without a login an account at the auth provider. Returns how many."""
     demo_emails = [f"{login}@{EMAIL_DOMAIN}" for login in DEMO_ROLES]
@@ -121,6 +278,7 @@ def main() -> None:
     with Session(engine) as session, session.begin():
         created = seed(session)
         print("Demo data created." if created else "Demo data already present.")
+        print("Leave data created." if seed_leave(session) else "Leave data already present.")
         if not password:
             print("DEMO_PASSWORD is not set: demo accounts have no login. Set it in .env.")
             return

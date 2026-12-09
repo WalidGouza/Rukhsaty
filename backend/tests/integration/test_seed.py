@@ -1,9 +1,12 @@
+from datetime import date
+
 from sqlalchemy import func, select
 
 from app.modules.auth.models import User
 from app.modules.employees.models import Department, Employee, RoleAssignment
-from app.modules.organizations.models import Organization
-from scripts.seed import DEMO_ROLES, ensure_demo_logins, seed
+from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
+from app.modules.organizations.models import Organization, PublicHoliday
+from scripts.seed import DEMO_ROLES, ensure_demo_logins, seed, seed_leave
 from tests.conftest import TEST_JWT_SECRET
 from tests.fakes import FakeAuthProvider
 
@@ -86,3 +89,20 @@ def test_demo_logins_link_accounts_that_already_exist_at_the_provider(db_session
     ensure_demo_logins(db_session, provider, "pw-1")
     admin = db_session.scalar(select(User).where(User.email == "admin@atlas-demo.example"))
     assert admin.auth_user_id == existing_id
+
+
+def test_seed_leave_creates_types_holidays_balances_and_requests(db_session):
+    assert seed_leave(db_session) is False  # nothing to attach to yet
+    seed(db_session)
+    assert seed_leave(db_session, today=date(2026, 12, 9)) is True
+
+    names = set(db_session.scalars(select(LeaveType.name)).all())
+    assert {"Congé annuel", "Congé maladie", "Congé sans solde", "Congé exceptionnel"} <= names
+    assert _count(db_session, PublicHoliday) > 20
+    assert _count(db_session, LeaveBalanceEntry) == 2 * _count(db_session, Employee)
+    statuses = sorted(db_session.scalars(select(LeaveRequest.status)).all())
+    assert statuses == ["APPROVED", "APPROVED", "SUBMITTED", "SUBMITTED"]
+    # Every demo request counts working days only (BR-LEAVE-01): 5 days from a Monday
+    assert {r.working_days for r in db_session.scalars(select(LeaveRequest))} <= {2, 5}
+
+    assert seed_leave(db_session) is False
