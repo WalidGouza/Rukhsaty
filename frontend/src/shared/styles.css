@@ -126,7 +126,8 @@ body {
 .field input,
 .field select,
 .filters select,
-.filters input[type='search'] {
+.filters input[type='search'],
+.filters input:not([type]) {
   font: inherit;
   font-size: 1rem; /* 16px: stops iOS from zooming on focus */
   font-weight: 400;
@@ -613,6 +614,11 @@ summary {
   color: var(--accent);
 }
 
+.status--deactivated {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+
 .status--pending {
   background: var(--warning-bg);
   color: var(--warning);
@@ -707,7 +713,8 @@ summary {
   align-items: center;
 }
 
-.filters--wrap input[type='search'] {
+.filters--wrap input[type='search'],
+.filters--wrap input:not([type]) {
   flex: 1 1 12rem;
 }
 

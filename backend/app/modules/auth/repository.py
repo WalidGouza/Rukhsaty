@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.auth.models import RevokedSession, User
@@ -38,3 +38,21 @@ def get_user(session: Session, organization_id: uuid.UUID, user_id: uuid.UUID) -
     return session.scalar(
         select(User).where(User.organization_id == organization_id, User.id == user_id)
     )
+
+
+def email_taken(session: Session, email: str) -> bool:
+    # Emails are unique across organizations (one identity at the auth provider)
+    return bool(session.scalar(select(exists().where(func.lower(User.email) == email.lower()))))
+
+
+def get_emails(
+    session: Session, organization_id: uuid.UUID, user_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    if not user_ids:
+        return {}
+    rows = session.execute(
+        select(User.id, User.email).where(
+            User.organization_id == organization_id, User.id.in_(user_ids)
+        )
+    )
+    return {user_id: email for user_id, email in rows}

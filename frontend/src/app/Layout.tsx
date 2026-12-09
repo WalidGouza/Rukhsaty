@@ -30,6 +30,7 @@ export default function Layout() {
     navigate('/login', { replace: true })
   }
 
+  const peopleAdmin = profile?.roles.some((role) => role === 'hr' || role === 'admin')
   const approver = profile?.roles.some((role) => role === 'manager' || role === 'hr')
   return (
     <div className="page">
@@ -39,6 +40,7 @@ export default function Layout() {
           <NavLink to="/home">{t('nav.home')}</NavLink>
           <NavLink to="/leave">{t('nav.leave')}</NavLink>
           {approver && <NavLink to="/approvals">{t('nav.approvals')}</NavLink>}
+          {peopleAdmin && <NavLink to="/people">{t('nav.people')}</NavLink>}
           <NavLink to="/profile">{t('nav.profile')}</NavLink>
         </nav>
         <button className="button button--quiet" type="button" onClick={logout}>

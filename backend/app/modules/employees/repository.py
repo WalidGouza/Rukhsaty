@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.modules.employees.models import Department, Employee, RoleAssignment
@@ -116,5 +116,31 @@ def list_departments(session: Session, organization_id: uuid.UUID) -> list[Depar
             select(Department)
             .where(Department.organization_id == organization_id)
             .order_by(Department.name)
+        )
+    )
+
+
+def get_department_by_name(
+    session: Session, organization_id: uuid.UUID, name: str
+) -> Department | None:
+    return session.scalar(
+        select(Department).where(
+            Department.organization_id == organization_id, Department.name == name
+        )
+    )
+
+
+def has_active_employees(
+    session: Session, organization_id: uuid.UUID, department_id: uuid.UUID
+) -> bool:
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    Employee.organization_id == organization_id,
+                    Employee.department_id == department_id,
+                    Employee.status == "active",
+                )
+            )
         )
     )

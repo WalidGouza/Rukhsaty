@@ -15,6 +15,7 @@ manager, their direct reports (indirect reports are out of scope in v1).
 | Adjust leave balances | | | ✓ | | |
 | Configure leave types, holidays, policies | | | ✓ | | ✓ |
 | Configure expense categories, limits, per diem | | | | ✓ | ✓ |
+| Manage departments and employee records | | | ✓ | | ✓ |
 | Invite, deactivate users and assign roles | | | ✓ (employees) | | ✓ |
 | Read audit log | | | ✓ | ✓ (financial) | ✓ |
 | Organization settings, SSO (later) | | | | | ✓ |

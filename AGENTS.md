@@ -13,6 +13,7 @@ This file is the entry point. Read it fully before any task, then read the docs 
 | `docs/glossary.md`: domain vocabulary; use these exact terms in code | `docs/roles-and-permissions.md`: who can do what |
 | `docs/business-rules.md`: numbered rules (BR-xx) | `docs/data-model.md`: entities and relations |
 | `docs/architecture.md`: layers, modules, where code goes | `docs/decisions/`: why things are the way they are |
+| | `docs/design/README.md` + `docs/design/tokens.css` + `docs/design/screenshots/`: required for any UI work |
 | `docs/roadmap.md`: what belongs to which version | `docs/ticket-template.md`: what a ticket contains |
 
 If the docs and a ticket disagree, or a ticket is ambiguous, **stop and ask**. Never guess
@@ -23,6 +24,8 @@ propose the change and wait for approval.
 - Backend: Python 3.14 (managed with uv), FastAPI, SQLAlchemy 2.x, Alembic, Pydantic v2, pytest, ruff
 - Frontend: React + TypeScript (Vite). For any UI or design work, follow the Apple design approach
   (Claude: use the `/apple-design` skill, see CLAUDE.md).
+- UI must match `docs/design/` (spec, screenshots in light and dark). All colours come from `docs/design/tokens.css`
+  variables; never hard-code a hex value. Every screen supports light and dark mode.
 - Database: PostgreSQL
 - Local dev: Docker Compose. CI/CD: GitHub Actions
 

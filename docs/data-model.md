@@ -17,7 +17,7 @@ described here once this document is finalized.
 - **revoked_session**: organization, user, session_id, expires_at (logged-out sessions whose
   tokens have not expired yet, decision 0005)
 - **employee**: organization, user (nullable), first/last name, job title (nullable), department, manager (employee), hire date, status
-- **department**: organization, name
+- **department**: organization, name (unique per organization), archived (never deleted; archived only once no active employee is in it)
 - **role_assignment**: user, role
 - **invitation**: organization, email, roles, token hash, expires_at, accepted_at
 - **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp (`created_at`). Append-only: a database trigger refuses UPDATE and DELETE (BR-GEN-02)

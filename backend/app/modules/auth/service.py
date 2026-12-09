@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import DomainError, NotAuthenticated
 from app.modules.auth import repository
+from app.modules.auth.models import User
 from app.modules.auth.provider import (
     AuthProviderUnavailable,
     InvalidProviderCredentials,
@@ -132,3 +133,24 @@ def get_email(session: Session, current_user: CurrentUser) -> str:
     if user is None:
         raise NotAuthenticated
     return user.email
+
+
+class EmailTaken(DomainError):
+    status_code = 409
+    code = "email_taken"
+
+
+def create_invited_user(session: Session, organization_id: uuid.UUID, email: str) -> uuid.UUID:
+    """An account that can't log in yet: the invitation (RUK-22/23) lets them set a password."""
+    if repository.email_taken(session, email):
+        raise EmailTaken
+    user = User(organization_id=organization_id, email=email, status="invited")
+    session.add(user)
+    session.flush()
+    return user.id
+
+
+def get_emails(
+    session: Session, organization_id: uuid.UUID, user_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    return repository.get_emails(session, organization_id, user_ids)
