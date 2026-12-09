@@ -1,8 +1,12 @@
 import { renderToString } from 'react-dom/server'
 import { expect, test } from 'vitest'
-import { ByDepartment, OrgChart, PersonCard } from './HomePage.tsx'
-import type { OrgPerson } from './types.ts'
+import { LeaveFigures } from './HomePage.tsx'
+import { describe, statusOn, stitches, todayChip } from './availability.ts'
+import { Loom } from './Loom.tsx'
+import { ByDepartment, OrgChart } from './OrganizationSection.tsx'
+import type { OrgPerson, Period } from './types.ts'
 
+const TODAY = '2030-03-04'
 const person = (over: Partial<OrgPerson>): OrgPerson => ({
   id: 'p1',
   first_name: 'Fatima',
@@ -16,53 +20,60 @@ const person = (over: Partial<OrgPerson>): OrgPerson => ({
   active: true,
   ...over,
 })
+const away: Period = { start_date: '2030-03-04', end_date: '2030-03-06', status: 'absent', leave_type: null }
+const pending: Period = { start_date: '2030-03-05', end_date: '2030-03-08', status: 'pending', leave_type: 'Congé annuel' }
 
-test('a person card shows name, job title, department and status', () => {
-  const html = renderToString(<PersonCard person={person({})} />)
-  for (const text of ['Fatima', 'Ouazzani', 'Cheffe de projet', 'Opérations', 'Présent']) expect(html).toContain(text)
+test('the loom marks away days, striped pending days, and an absence outranks a pending request', () => {
+  const marks = stitches([pending, away], ['2030-03-04', '2030-03-05', '2030-03-07', '2030-03-09'])
+  expect([...marks]).toEqual([
+    ['2030-03-05', 'absent'],
+    ['2030-03-07', 'pending'],
+    ['2030-03-04', 'absent'],
+  ])
 })
 
-test('an absence without a leave type shows only that the person is away', () => {
+test('each loom row has a sentence for screen readers, never a leave type for colleagues', () => {
+  expect(describe('Karim', [away])).toMatch(/^Karim, absent du .*4.* au .*6/)
+  expect(describe('Karim', [])).toBe('Karim, présent sur toute la période')
   const html = renderToString(
-    <PersonCard
-      person={person({
-        status: 'absent',
-        periods: [{ start_date: '2030-03-04', end_date: '2030-03-06', status: 'absent', leave_type: null }],
-      })}
+    <Loom
+      days={['2030-03-04', '2030-03-05']}
+      threads={[{ id: 'k', name: 'Karim B', role: 'Comptable', initials: 'KB', periods: [away] }]}
+      isRest={() => false}
+      today={TODAY}
     />,
   )
-  expect(html).toContain('Absent')
+  expect(html).toContain('cell cell--absent')
+  expect(html).toContain('loom__day--today')
   expect(html).not.toContain('Congé')
 })
 
-test('a manager sees leave types and available balances on their team cards', () => {
-  const html = renderToString(
-    <PersonCard
-      person={person({
-        status: 'pending',
-        periods: [{ start_date: '2030-03-04', end_date: '2030-03-04', status: 'pending', leave_type: 'Congé annuel' }],
-      })}
-      balances={[{ leave_type: 'Congé annuel', available: 7.5 }]}
-    />,
-  )
-  for (const text of ['En attente', 'Congé annuel', '7,5 jours']) expect(html).toContain(text)
+test('today is absent only for an approved absence; pending counts when asked', () => {
+  expect(statusOn([away], TODAY)).toBe('absent')
+  expect(statusOn([pending], '2030-03-05')).toBe('present')
+  expect(statusOn([pending], '2030-03-05', true)).toBe('pending')
 })
 
-test('the list groups people by department and marks deactivated accounts', () => {
+test('the organization chip says until when someone is away, without a type for Admin', () => {
+  expect(todayChip(person({ periods: [away] }), TODAY)).toEqual({ kind: 'absent', text: expect.stringMatching(/^Absent jusqu’au/) })
+  expect(todayChip(person({ periods: [{ ...away, leave_type: 'Congé maladie' }] }), TODAY).text).toMatch(/^Congé maladie jusqu’au/)
+  expect(todayChip(person({ periods: [pending] }), TODAY)).toMatchObject({ kind: 'pending' })
+  expect(todayChip(person({}), TODAY)).toEqual({ kind: 'present', text: 'Présent aujourd’hui' })
+  expect(todayChip(person({ active: false }), TODAY).kind).toBe('deactivated')
+})
+
+test('people are grouped by department with a count', () => {
   const html = renderToString(
     <ByDepartment
-      people={[
-        person({ id: 'a' }),
-        person({ id: 'b', first_name: 'Salma', department: 'Finance' }),
-        person({ id: 'c', first_name: 'Old', active: false }),
-      ]}
+      people={[person({ id: 'a' }), person({ id: 'b', first_name: 'Salma', department: 'Finance' })]}
+      today={TODAY}
     />,
   )
   expect(html.indexOf('Opérations')).toBeLessThan(html.indexOf('Finance'))
-  expect(html).toContain('Désactivé')
+  expect(html.replace(/<!-- -->/g, '')).toContain('1 personne')
 })
 
-test('the org chart nests reports under their manager, from the top down', () => {
+test('the reporting tree nests reports under their manager, from the top down', () => {
   const html = renderToString(
     <OrgChart
       people={[
@@ -70,10 +81,34 @@ test('the org chart nests reports under their manager, from the top down', () =>
         person({ id: 'mgr', first_name: 'Rachid', manager_id: 'boss' }),
         person({ id: 'emp', first_name: 'Mehdi', manager_id: 'mgr' }),
       ]}
+      today={TODAY}
     />,
   )
-  // Three nested lists: root, Youssef's reports, Rachid's reports
   expect(html.match(/<ul class="tree/g)).toHaveLength(3)
   expect(html.indexOf('Youssef')).toBeLessThan(html.indexOf('Rachid'))
   expect(html.indexOf('Rachid')).toBeLessThan(html.indexOf('Mehdi'))
+})
+
+test('the leave card shows annual leave left as the hero number', () => {
+  const html = renderToString(
+    <LeaveFigures
+      balances={[
+        {
+          leave_type_id: 't1',
+          leave_type: 'Congé annuel',
+          uses_balance: true,
+          opening: 18,
+          accrued: 4,
+          adjustments: 0,
+          approved: 7,
+          pending: 2.5,
+          available: 12.5,
+          entries: [],
+        },
+      ]}
+    />,
+  )
+  expect(html).toContain('12,5')
+  expect(html).toContain('jours restants de')
+  expect(html).toContain('22')
 })

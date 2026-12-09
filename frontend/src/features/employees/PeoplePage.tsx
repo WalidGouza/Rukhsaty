@@ -57,8 +57,10 @@ export default function PeoplePage() {
   }
 
   return (
-    <div className="stack">
-      <h1 className="title">{t('people.title')}</h1>
+    <>
+      <header className="page-head">
+        <h1 className="display">{t('people.title')}</h1>
+      </header>
       {notice && (
         <p className={notice.error ? 'error' : 'notice'} role={notice.error ? 'alert' : 'status'}>
           {notice.text}
@@ -74,13 +76,13 @@ export default function PeoplePage() {
         onCancel={() => setEditing(null)}
       />
 
-      <section aria-labelledby="employees" className="stack stack--tight">
-        <div className="section-head">
+      <section aria-labelledby="employees" className="card">
+        <div className="card-head">
           <h2 id="employees" className="section-title">
             {t('people.employees')}
           </h2>
         </div>
-        <div className="filters filters--wrap">
+        <div className="filters">
           <input
             type="search"
             aria-label={t('home.search')}
@@ -90,33 +92,33 @@ export default function PeoplePage() {
           />
         </div>
         {!shown ? (
-          <p className="muted">{t('common.loading')}</p>
+          <p className="empty">{t('common.loading')}</p>
         ) : shown.length === 0 ? (
-          <p className="muted">{t('home.nobodyFound')}</p>
+          <p className="empty">{t('home.nobodyFound')}</p>
         ) : (
-          <ul className="people">
+          <ul className="rows">
             {shown.map((p) => {
               const manager = p.manager_id ? byId.get(p.manager_id) : undefined
               return (
-                <li key={p.id} className={`card card--compact person${p.status !== 'active' ? ' person--inactive' : ''}`}>
-                  <div className="person__head">
-                    <div className="person__who">
-                      <p className="request__type">
+                <li key={p.id} className={`section${p.status !== 'active' ? ' inactive' : ''}`}>
+                  <div className="line">
+                    <div className="grow">
+                      <p className="line__title">
                         {p.first_name} {p.last_name}
                       </p>
-                      <p className="muted small">
+                      <p className="sub">
                         {[p.job_title, p.department_id && deptName.get(p.department_id)].filter(Boolean).join(' · ') ||
                           t('profile.none')}
                       </p>
-                      <p className="muted small">
+                      <p className="sub">
                         {manager ? `${t('profile.manager')} : ${manager.first_name} ${manager.last_name} · ` : ''}
                         {t('people.hired')} {formatDate(p.hire_date)}
                       </p>
-                      {p.email && <p className="muted small">{p.email}</p>}
+                      {p.email && <p className="sub">{p.email}</p>}
                     </div>
-                    {p.status !== 'active' && <span className="status status--deactivated">{t('home.deactivated')}</span>}
+                    {p.status !== 'active' && <span className="chip chip--deactivated">{t('home.deactivated')}</span>}
                   </div>
-                  <div className="actions actions--small">
+                  <div className="actions actions--start">
                     <button
                       className="button button--secondary button--small"
                       type="button"
@@ -136,7 +138,7 @@ export default function PeoplePage() {
       </section>
 
       <Departments departments={departments} onChanged={(text) => (say(text), reload())} />
-    </div>
+    </>
   )
 }
 
@@ -193,7 +195,7 @@ function EmployeeForm({
   }
 
   return (
-    <form id="employee-form" className="card stack stack--tight" onSubmit={onSubmit} aria-labelledby="employee-form-title">
+    <form id="employee-form" className="card" onSubmit={onSubmit} aria-labelledby="employee-form-title">
       <h2 id="employee-form-title" className="section-title">
         {editing ? `${t('people.edit')} : ${editing.first_name} ${editing.last_name}` : t('people.new')}
       </h2>
@@ -251,7 +253,7 @@ function EmployeeForm({
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             aria-describedby="email-hint"
           />
-          <span id="email-hint" className="muted small">
+          <span id="email-hint" className="sub">
             {t('people.emailHint')}
           </span>
         </label>
@@ -313,11 +315,11 @@ function Departments({
   }
 
   return (
-    <section aria-labelledby="departments" className="stack stack--tight">
+    <section aria-labelledby="departments" className="card">
       <h2 id="departments" className="section-title">
         {t('people.departments')}
       </h2>
-      <form className="filters filters--wrap" onSubmit={create}>
+      <form className="filters" onSubmit={create}>
         <input
           aria-label={t('people.newDept')}
           placeholder={t('people.newDept')}
@@ -336,15 +338,15 @@ function Departments({
         </p>
       )}
       {!departments ? (
-        <p className="muted">{t('common.loading')}</p>
+        <p className="empty">{t('common.loading')}</p>
       ) : departments.length === 0 ? (
-        <p className="muted">{t('people.noDepts')}</p>
+        <p className="empty">{t('people.noDepts')}</p>
       ) : (
-        <ul className="list">
+        <ul className="rows">
           {departments.map((d) => (
-            <li key={d.id} className={`card card--compact dept${d.archived ? ' person--inactive' : ''}`}>
+            <li key={d.id} className={`section${d.archived ? ' inactive' : ''}`}>
               {renaming?.id === d.id ? (
-                <form className="filters filters--wrap" onSubmit={rename}>
+                <form className="filters" onSubmit={rename}>
                   <input
                     aria-label={t('people.rename')}
                     required
@@ -361,12 +363,12 @@ function Departments({
                   </button>
                 </form>
               ) : (
-                <div className="person__head">
-                  <p className="request__type person__who">{d.name}</p>
+                <div className="line">
+                  <p className="line__title grow">{d.name}</p>
                   {d.archived ? (
-                    <span className="status status--deactivated">{t('people.archived')}</span>
+                    <span className="chip chip--deactivated">{t('people.archived')}</span>
                   ) : (
-                    <div className="actions actions--small">
+                    <div className="actions actions--start">
                       <button
                         className="button button--secondary button--small"
                         type="button"

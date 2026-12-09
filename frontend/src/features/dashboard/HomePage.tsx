@@ -1,49 +1,236 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { useSession } from '../../app/session.ts'
-import { api } from '../../shared/api.ts'
-import { addDays, today } from '../../shared/dates.ts'
+import { initials, useSession } from '../../app/session.ts'
+import { eachDay, useRestDays } from '../../shared/calendar.ts'
+import { addDays, today as todayIso } from '../../shared/dates.ts'
 import { days, formatDate, label, t } from '../../shared/i18n.ts'
-import type { MyView, OrganizationView, OrgPerson, Period, Person, Range, TeamMember, TeamView } from './types.ts'
+import { PlusIcon } from '../../shared/icons.tsx'
+import { datesText } from '../leave/format.ts'
+import type { Balance, LeaveRequest } from '../leave/types.ts'
+import { NO_FILTERS, statusOn, type OrgFilters } from './availability.ts'
+import { Loom, type Thread } from './Loom.tsx'
+import { OrganizationSection } from './OrganizationSection.tsx'
+import { TeamSection } from './TeamSection.tsx'
+import type { MyView, OrganizationView, Period, Person, Range, TeamView } from './types.ts'
+import { useView } from './useView.ts'
 
-const DEFAULT_DAYS = 14
-const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-
-/** Loads one dashboard view; a newer request aborts the previous one. */
-function useView<T>(path: string) {
-  const { failure } = useSession()
-  const [state, setState] = useState<{ path?: string; data?: T; error?: string }>({})
-  useEffect(() => {
-    const controller = new AbortController()
-    api<T>(path, { signal: controller.signal })
-      .then((data) => setState({ path, data }))
-      .catch((err) => {
-        if (!controller.signal.aborted) setState({ path, error: failure(err) })
-      })
-    return () => controller.abort()
-  }, [path, failure])
-  // Keep showing the last data while a new range or filter loads, instead of flashing empty
-  return { data: state.data, error: state.error, loading: state.path !== path }
-}
+const DEFAULT_DAYS = 13 // today + 13 = the next two weeks
+const MAX_LOOM_DAYS = 62 // a longer range shows its first two months in the loom
+const longDate = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const number = new Intl.NumberFormat('fr-FR')
 
 export default function HomePage() {
-  const { profile } = useSession()
-  const [range, setRange] = useState<Range>(() => ({ start: today(), end: addDays(today(), DEFAULT_DAYS) }))
+  const { profile, requestLeave } = useSession()
+  const [today] = useState(todayIso)
   const [todayLabel] = useState(() => longDate.format(new Date()))
-  const query = `from=${range.start}&to=${range.end}`
+  const [range, setRange] = useState<Range>(() => ({ start: today, end: addDays(today, DEFAULT_DAYS) }))
+  const [filters, setFilters] = useState<OrgFilters>(NO_FILTERS)
   const roles = profile.roles
+  const manager = roles.includes('manager')
+  const org = roles.includes('hr') || roles.includes('admin')
+  const query = `from=${range.start}&to=${range.end}`
+
+  const team = useView<TeamView>(manager ? `/dashboard/team?${query}` : null)
+  const params = new URLSearchParams(query)
+  if (filters.department_id) params.set('department_id', filters.department_id)
+  if (filters.manager_id) params.set('manager_id', filters.manager_id)
+  if (filters.include_deactivated) params.set('include_deactivated', 'true')
+  if (filters.q.trim()) params.set('q', filters.q.trim())
+  const organization = useView<OrganizationView>(org ? `/dashboard/organization?${params}` : null)
+
+  const isRest = useRestDays(range.start, range.end)
+  const loomDays = eachDay(range.start, range.end, MAX_LOOM_DAYS)
+
+  const inToday = team.data?.members.filter((m) => statusOn(m.periods, today) !== 'absent').length ?? 0
+  const awayToday = organization.data?.away_today.reduce((n, d) => n + d.count, 0) ?? 0
+  const people = organization.data?.away_today.reduce((n, d) => n + d.total, 0) ?? 0
+  const cta = (
+    <button className="button button--primary button--cta" type="button" onClick={() => requestLeave()}>
+      <PlusIcon />
+      {t('sheet.title')}
+    </button>
+  )
 
   return (
-    <div className="stack">
-      <header className="stack stack--tight">
-        <p className="eyebrow">{todayLabel}</p>
-        <h1 className="title">
-          {t('home.hello')} {profile.first_name}
-        </h1>
-        <fieldset className="range">
-          <legend className="small muted">{t('home.period')}</legend>
+    <>
+      <header className="page-head">
+        <div>
+          <span className="eyebrow">{todayLabel}</span>
+          <h1 className="display">
+            {t('home.hello')} {profile.first_name}
+          </h1>
+        </div>
+        {manager && team.data ? (
+          <div className="stats">
+            <div className="stat">
+              <strong>
+                {inToday} {t('home.of')} {team.data.members.length}
+              </strong>
+              <span>{t('home.inTodayShort')}</span>
+            </div>
+            <Link className="stat stat--accent stat--link" to="/approvals">
+              <strong>{team.data.pending_decisions}</strong>
+              <span>{t('home.waitingForYou')}</span>
+            </Link>
+          </div>
+        ) : org && organization.data ? (
+          <div className="stats">
+            <div className="stat">
+              <strong>{people}</strong>
+              <span>{t('home.persons')}</span>
+            </div>
+            <div className="stat stat--accent">
+              <strong>{awayToday}</strong>
+              <span>{t('home.awayTodayShort')}</span>
+            </div>
+          </div>
+        ) : (
+          !manager && !org && cta
+        )}
+      </header>
+
+      {manager && <TeamSection team={team.data} days={loomDays} isRest={isRest} today={today} />}
+      {org && (
+        <OrganizationSection
+          view={organization.data}
+          loading={organization.loading}
+          filters={filters}
+          setFilters={setFilters}
+          today={today}
+        />
+      )}
+      {(team.error || organization.error) && (
+        <p className="error" role="alert">
+          {team.error ?? organization.error}
+        </p>
+      )}
+
+      {(manager || org) && (
+        <div className="page-head">
+          <h2 className="section-title">{t('home.mine')}</h2>
+          {cta}
+        </div>
+      )}
+      <MySection query={query} range={range} setRange={setRange} days={loomDays} isRest={isRest} today={today} />
+    </>
+  )
+}
+
+/** Everyone (design: EmployeeHome): my leave, my manager, my latest request, my team's loom. */
+function MySection({
+  query,
+  range,
+  setRange,
+  days: loomDays,
+  isRest,
+  today,
+}: {
+  query: string
+  range: Range
+  setRange: (r: Range) => void
+  days: string[]
+  isRest: (iso: string) => boolean
+  today: string
+}) {
+  const { profile } = useSession()
+  const year = Number(today.slice(0, 4))
+  const me = useView<MyView>(`/dashboard/me?${query}`)
+  const balances = useView<Balance[]>(`/leave/balances?year=${year}`)
+  const requests = useView<LeaveRequest[]>('/leave/requests')
+
+  const latest = requests.data?.reduce<LeaveRequest | undefined>(
+    (a, b) => (!a || b.created_at > a.created_at ? b : a),
+    undefined,
+  )
+  const mine: Period[] = (requests.data ?? [])
+    .filter((r) => r.status === 'APPROVED' || r.status === 'SUBMITTED')
+    .map((r) => ({
+      start_date: r.start_date,
+      end_date: r.end_date,
+      status: r.status === 'APPROVED' ? 'absent' : 'pending',
+      leave_type: r.leave_type,
+    }))
+  const threads: Thread[] = [
+    {
+      id: 'me',
+      name: t('home.you'),
+      role: profile.job_title,
+      initials: initials(profile.first_name, profile.last_name),
+      periods: mine,
+    },
+    ...(me.data?.team ?? []).map(thread),
+  ]
+  const nextAway = (me.data?.team ?? [])
+    .flatMap((p) => p.periods.map((period) => ({ p, period })))
+    .sort((a, b) => a.period.start_date.localeCompare(b.period.start_date))[0]
+
+  return (
+    <>
+      <div className="cards">
+        <section className="card card--wide" aria-labelledby="my-leave">
+          <h2 id="my-leave" className="card-title">
+            {t('home.myLeave')}
+          </h2>
+          {balances.data ? <LeaveFigures balances={balances.data} /> : <p className="empty">{t('common.loading')}</p>}
+        </section>
+        <section className="card" aria-labelledby="my-manager">
+          <h2 id="my-manager" className="card-title">
+            {t('home.myManager')}
+          </h2>
+          {!me.data ? (
+            <p className="empty">{t('common.loading')}</p>
+          ) : me.data.manager ? (
+            <ManagerCard manager={me.data.manager} today={today} />
+          ) : (
+            <p className="empty">{t('home.noManager')}</p>
+          )}
+        </section>
+      </div>
+
+      {latest && (
+        <section className="card card--strip" aria-labelledby="latest">
+          <h2 id="latest" className="card-title">
+            {t('home.latest')}
+          </h2>
+          <span className="grow">
+            {latest.leave_type} · {datesText(latest)} · {days(latest.working_days)}
+          </span>
+          <span className={`chip chip--${latest.status.toLowerCase()}`}>
+            {latest.status === 'SUBMITTED' && profile.manager
+              ? `${t('home.waitingFor')} ${profile.manager}`
+              : label('status', latest.status)}
+          </span>
+          <Link to="/leave">{t('home.allRequests')}</Link>
+        </section>
+      )}
+
+      <section id="team" className="card" aria-labelledby="team-title">
+        <div className="card-head">
+          <div>
+            <h2 id="team-title" className="section-title">
+              {t('home.myTeam')}
+            </h2>
+            <span className="sub">
+              {me.data?.manager
+                ? `${t('home.teamSub')} ${me.data.manager.first_name}. ${t('home.teamPrivacy')}`
+                : t('home.teamPrivacy')}
+            </span>
+          </div>
+          <div className="legend" aria-hidden="true">
+            <span>
+              <i className="cell cell--absent" />
+              {t('loom.awayLegend')}
+            </span>
+            <span>
+              <i className="cell cell--pending" />
+              {t('loom.myPending')}
+            </span>
+          </div>
+        </div>
+        <fieldset className="row range">
+          <legend className="sr-only">{t('home.period')}</legend>
           <label className="field">
-            <span className="small">{t('leave.start')}</span>
+            {t('leave.start')}
             <input
               type="date"
               value={range.start}
@@ -54,7 +241,7 @@ export default function HomePage() {
             />
           </label>
           <label className="field">
-            <span className="small">{t('leave.end')}</span>
+            {t('leave.end')}
             <input
               type="date"
               min={range.start}
@@ -63,318 +250,99 @@ export default function HomePage() {
             />
           </label>
         </fieldset>
-      </header>
-
-      <MySection query={query} />
-      {roles.includes('manager') && <TeamSection query={query} />}
-      {(roles.includes('hr') || roles.includes('admin')) && <OrganizationSection query={query} />}
-    </div>
-  )
-}
-
-function Section({
-  id,
-  title,
-  aside,
-  error,
-  children,
-}: {
-  id: string
-  title: string
-  aside?: ReactNode
-  error?: string
-  children: ReactNode
-}) {
-  return (
-    <section aria-labelledby={id} className="stack stack--tight">
-      <div className="section-head">
-        <h2 id={id} className="section-title">
-          {title}
-        </h2>
-        {aside}
-      </div>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : (
-        children
-      )}
-    </section>
-  )
-}
-
-function MySection({ query }: { query: string }) {
-  const { data, error, loading } = useView<MyView>(`/dashboard/me?${query}`)
-  return (
-    <Section id="my-team" title={t('home.myTeam')} error={error}>
-      {!data ? (
-        <p className="muted">{t('common.loading')}</p>
-      ) : (
-        <div className={loading ? 'stack stack--tight is-loading' : 'stack stack--tight'}>
-          <h3 className="subsection">{t('home.myManager')}</h3>
-          {data.manager ? (
-            <ul className="people">
-              <PersonCard person={data.manager} />
-            </ul>
-          ) : (
-            <p className="muted">{t('home.noManager')}</p>
-          )}
-          <h3 className="subsection">{t('home.colleagues')}</h3>
-          {data.team.length === 0 ? (
-            <p className="muted">{t('home.noTeam')}</p>
-          ) : (
-            <ul className="people">
-              {data.team.map((p) => (
-                <PersonCard key={p.id} person={p} />
-              ))}
-            </ul>
-          )}
+        {me.error && (
+          <p className="error" role="alert">
+            {me.error}
+          </p>
+        )}
+        {me.data && me.data.team.length === 0 && (
+          <p className="empty">{me.data.manager ? t('home.noTeam') : t('home.noTeamNoManager')}</p>
+        )}
+        <div className={me.loading ? 'is-loading' : undefined}>
+          <Loom days={loomDays} threads={threads} isRest={isRest} today={today} />
         </div>
-      )}
-    </Section>
+        {nextAway && (
+          <p className="loom__foot">
+            {nextAway.p.first_name} {t('home.isAway')}{' '}
+            {nextAway.period.start_date === nextAway.period.end_date
+              ? `${t('loom.on')} ${formatDate(nextAway.period.start_date)}`
+              : `${t('loom.from')} ${formatDate(nextAway.period.start_date)} ${t('loom.to')} ${formatDate(nextAway.period.end_date)}`}
+            . {t('home.handover')}
+          </p>
+        )}
+      </section>
+    </>
   )
 }
 
-function TeamSection({ query }: { query: string }) {
-  const { data, error, loading } = useView<TeamView>(`/dashboard/team?${query}`)
-  const pending = data?.pending_decisions ?? 0
-  return (
-    <Section
-      id="reports"
-      title={t('home.reports')}
-      error={error}
-      aside={
-        pending > 0 && (
-          <Link className="pill-link" to="/approvals">
-            {pending} {pending > 1 ? t('home.pendingMany') : t('home.pendingOne')} →
-          </Link>
-        )
-      }
-    >
-      {!data ? (
-        <p className="muted">{t('common.loading')}</p>
-      ) : data.members.length === 0 ? (
-        <p className="muted">{t('home.noReports')}</p>
-      ) : (
-        <ul className={loading ? 'people is-loading' : 'people'}>
-          {data.members.map((m) => (
-            <PersonCard key={m.id} person={m} balances={m.balances} />
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
-}
-
-function OrganizationSection({ query }: { query: string }) {
-  const [filters, setFilters] = useState({ department_id: '', manager_id: '', include_deactivated: false, q: '' })
-  const [mode, setMode] = useState<'list' | 'chart'>('list')
-  const params = new URLSearchParams(query)
-  if (filters.department_id) params.set('department_id', filters.department_id)
-  if (filters.manager_id) params.set('manager_id', filters.manager_id)
-  if (filters.include_deactivated) params.set('include_deactivated', 'true')
-  if (filters.q.trim()) params.set('q', filters.q.trim())
-  const { data, error, loading } = useView<OrganizationView>(`/dashboard/organization?${params}`)
-
-  return (
-    <Section
-      id="organization"
-      title={t('home.organization')}
-      error={error}
-      aside={
-        <div className="segmented" role="group" aria-label={t('home.view')}>
-          <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}>
-            {t('home.list')}
-          </button>
-          <button type="button" aria-pressed={mode === 'chart'} onClick={() => setMode('chart')}>
-            {t('home.chart')}
-          </button>
-        </div>
-      }
-    >
-      {data && (
-        <p className="away-today">
-          <strong>{t('home.awayToday')}</strong>{' '}
-          {data.away_today.length === 0
-            ? t('home.nobodyAwayToday')
-            : data.away_today.map((d) => (
-                <span key={d.department ?? ''} className="chip">
-                  {d.department ?? t('home.noDepartment')} · {d.count}
-                </span>
-              ))}
-        </p>
-      )}
-      <div className="filters filters--wrap">
-        <input
-          type="search"
-          aria-label={t('home.search')}
-          placeholder={t('home.search')}
-          value={filters.q}
-          maxLength={100}
-          onChange={(e) => setFilters({ ...filters, q: e.target.value })}
-        />
-        <select
-          aria-label={t('profile.department')}
-          value={filters.department_id}
-          onChange={(e) => setFilters({ ...filters, department_id: e.target.value })}
-        >
-          <option value="">{t('home.allDepartments')}</option>
-          {data?.departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={t('profile.manager')}
-          value={filters.manager_id}
-          onChange={(e) => setFilters({ ...filters, manager_id: e.target.value })}
-        >
-          <option value="">{t('home.allManagers')}</option>
-          {data?.managers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={filters.include_deactivated}
-            onChange={(e) => setFilters({ ...filters, include_deactivated: e.target.checked })}
-          />
-          {t('home.showDeactivated')}
-        </label>
-      </div>
-      {!data ? (
-        <p className="muted">{t('common.loading')}</p>
-      ) : data.people.length === 0 ? (
-        <p className="muted">{t('home.nobodyFound')}</p>
-      ) : (
-        <div className={loading ? 'is-loading' : undefined}>
-          {mode === 'list' ? <ByDepartment people={data.people} /> : <OrgChart people={data.people} />}
-        </div>
-      )}
-    </Section>
-  )
-}
-
-export function ByDepartment({ people }: { people: OrgPerson[] }) {
-  const groups = new Map<string, OrgPerson[]>()
-  for (const p of people) {
-    const key = p.department ?? t('home.noDepartment')
-    groups.set(key, [...(groups.get(key) ?? []), p])
+function thread(p: Person): Thread {
+  return {
+    id: p.id,
+    name: `${p.first_name} ${p.last_name}`,
+    role: p.job_title,
+    initials: initials(p.first_name, p.last_name),
+    periods: p.periods,
   }
+}
+
+/** The balance-based type (annual leave) as the hero number, other types as what was taken. */
+export function LeaveFigures({ balances }: { balances: Balance[] }) {
+  const main = balances.find((b) => b.uses_balance)
+  const others = balances.filter((b) => !b.uses_balance && b.approved + b.pending > 0)
+  if (!main && others.length === 0) return <p className="empty">{t('home.noBalance')}</p>
+  const total = main ? main.opening + main.accrued + main.adjustments : 0
+  const pct = (n: number) => `${total > 0 ? Math.min(100, (n / total) * 100) : 0}%`
   return (
-    <div className="stack stack--tight">
-      {[...groups].map(([department, members]) => (
-        <div key={department} className="stack stack--tight">
-          <h3 className="subsection">
-            {department} <span className="muted">· {members.length}</span>
-          </h3>
-          <ul className="people">
-            {members.map((p) => (
-              <PersonCard key={p.id} person={p} manager={p.manager} inactive={!p.active} />
-            ))}
-          </ul>
+    <div className="figures-row">
+      {main && (
+        <div className="figure figure--hero">
+          <strong>{number.format(main.available ?? 0)}</strong>
+          <span>
+            {t('home.daysLeftOf')} {main.leave_type.toLowerCase()}
+          </span>
+          <div className="meter" aria-hidden="true">
+            <span style={{ width: pct(main.approved) }} />
+            <span style={{ width: pct(main.pending) }} />
+          </div>
+          <span className="meter-legend">
+            {number.format(main.approved)} {t('home.takenShort')} · {number.format(main.pending)}{' '}
+            {t('home.pendingShort')} · {number.format(total)} {t('home.thisYear')}
+          </span>
+        </div>
+      )}
+      {others.map((b) => (
+        <div key={b.leave_type_id} className="figure figure--small-gap">
+          <strong>{number.format(b.approved)}</strong>
+          <span>
+            {b.approved > 1 ? t('home.daysOf') : t('home.dayOf')} {b.leave_type.toLowerCase()} {t('home.taken')}
+          </span>
         </div>
       ))}
     </div>
   )
 }
 
-/** Who reports to whom, from the top down. People whose manager is filtered out start a branch. */
-export function OrgChart({ people }: { people: OrgPerson[] }) {
-  const ids = new Set(people.map((p) => p.id))
-  const reports = new Map<string, OrgPerson[]>()
-  for (const p of people) {
-    if (p.manager_id && ids.has(p.manager_id))
-      reports.set(p.manager_id, [...(reports.get(p.manager_id) ?? []), p])
-  }
-  const roots = people.filter((p) => !p.manager_id || !ids.has(p.manager_id))
-  const branch = (p: OrgPerson, seen: Set<string>): ReactNode => (
-    <li key={p.id}>
-      <PersonCard person={p} inactive={!p.active} compact />
-      {(reports.get(p.id)?.length ?? 0) > 0 && !seen.has(p.id) && (
-        <ul className="tree">{reports.get(p.id)!.map((r) => branch(r, new Set([...seen, p.id])))}</ul>
-      )}
-    </li>
-  )
-  return <ul className="tree tree--root">{roots.map((r) => branch(r, new Set()))}</ul>
-}
-
-function initials(p: Person) {
-  return (p.first_name[0] ?? '') + (p.last_name[0] ?? '')
-}
-
-export function PersonCard({
-  person,
-  balances,
-  manager,
-  inactive,
-  compact,
-}: {
-  person: Person
-  balances?: TeamMember['balances']
-  manager?: string | null
-  inactive?: boolean
-  compact?: boolean
-}) {
-  const Tag = compact ? 'div' : 'li'
+function ManagerCard({ manager, today }: { manager: Person; today: string }) {
+  const away = statusOn(manager.periods, today) === 'absent'
   return (
-    <Tag className={`card card--compact person${inactive ? ' person--inactive' : ''}`}>
-      <div className="person__head">
-        <span className="avatar" aria-hidden="true">
-          {initials(person)}
+    <>
+      <div className="who">
+        <span className="avatar avatar--deep" aria-hidden="true">
+          {initials(manager.first_name, manager.last_name)}
         </span>
-        <div className="person__who">
-          <p className="request__type">
-            {person.first_name} {person.last_name}
-          </p>
-          <p className="muted small">
-            {[person.job_title, person.department].filter(Boolean).join(' · ') || t('profile.none')}
-          </p>
-          {manager && (
-            <p className="muted small">
-              {t('profile.manager')} : {manager}
-            </p>
-          )}
+        <div>
+          <span className="name">
+            {manager.first_name} {manager.last_name}
+          </span>
+          {manager.job_title && <span className="role">{manager.job_title}</span>}
         </div>
-        <span className={`status status--${inactive ? 'deactivated' : person.status}`}>
-          {inactive ? t('home.deactivated') : label('availability', person.status)}
-        </span>
       </div>
-      {!compact && person.periods.length > 0 && (
-        <ul className="periods">
-          {person.periods.map((p) => (
-            <PeriodLine key={p.start_date + p.status} period={p} />
-          ))}
-        </ul>
-      )}
-      {balances && balances.length > 0 && (
-        <p className="small">
-          {balances.map((b) => (
-            <span key={b.leave_type} className="balance-line">
-              <span className="muted">{b.leave_type} :</span> {days(b.available)} {t('leave.available')}
-            </span>
-          ))}
-        </p>
-      )}
-    </Tag>
-  )
-}
-
-function PeriodLine({ period }: { period: Period }) {
-  const dates =
-    period.start_date === period.end_date
-      ? formatDate(period.start_date)
-      : `${formatDate(period.start_date)} → ${formatDate(period.end_date)}`
-  return (
-    <li className="small">
-      <span className={`dot dot--${period.status}`} aria-hidden="true" />
-      {label('availability', period.status)} · {dates}
-      {period.leave_type && <span className="muted"> · {period.leave_type}</span>}
-    </li>
+      <span className={`dot-line dot-line--${away ? 'absent' : 'present'}`}>
+        {away ? t('home.managerAway') : t('home.managerIn')}
+      </span>
+      <p className="sub">
+        {t('home.requestsGoTo')} {manager.first_name}.
+      </p>
+    </>
   )
 }

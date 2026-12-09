@@ -1,0 +1,158 @@
+/*
+ * Rukhsaty design tokens: "Majorelle"
+ * Source of truth for colours, type, spacing, radii, shadows and motion.
+ * Use these variables everywhere. Never hard-code a hex value in a component.
+ *
+ * Theme selection:
+ *   - default: follows the operating system (prefers-color-scheme)
+ *   - explicit: <html data-theme="light"> or <html data-theme="dark"> (user setting wins)
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #F3F4F8;              /* app background ("Atlas plaster") */
+  --surface: #FFFFFF;         /* cards, sidebar, inputs */
+  --sheet: rgba(255, 255, 255, 0.96);  /* translucent sheets and dialogs (with backdrop-filter) */
+  --bar: rgba(255, 255, 255, 0.78);    /* translucent tab bars and toolbars */
+  --scrim: rgba(30, 27, 58, 0.32);     /* dims the page behind a modal sheet */
+  --deep: #1E1B3A;            /* dark emphasis surfaces: today marker, summary cards, manager avatar */
+
+  /* Lines */
+  --line: #E3E4EC;
+  --line-soft: #EEEFF4;       /* row dividers inside cards */
+  --line-strong: #D6D8E3;     /* input borders, secondary buttons */
+
+  /* Text */
+  --ink: #1E1B3A;             /* primary text ("indigo ink") */
+  --ink-2: #3C3A58;           /* secondary text */
+  --muted: #5B5E78;           /* labels, captions (4.5:1 on --surface) */
+  --faint: #9A9CB3;           /* rest-day labels only, never body text */
+
+  /* Brand: Majorelle */
+  --accent: #4F3FE0;          /* primary buttons, away blocks, focus */
+  --accent-text: #4F3FE0;     /* links and accent text */
+  --accent-strong: #3A2DB8;   /* hover, active nav text */
+  --accent-soft: #EEECFD;     /* active nav background, selected options */
+  --accent-soft-2: #E4E1FC;   /* avatar tint, "Away" chip */
+  --accent-line: #D5D0FA;
+  --accent-pressed-text: #2A1F99;
+  --focus-ring: #A79FF5;
+
+  /* Status */
+  --mint: #1F8A62;            /* approved, present */
+  --mint-soft: #DDF1E8;
+  --mint-text: #1F6E50;
+  --saffron: #F5C451;         /* pending (fill) */
+  --saffron-dot: #E0A526;
+  --saffron-soft: #FDF1D3;
+  --saffron-text: #8A5A00;
+  --saffron-stripe: #FBE3A3;  /* second colour of the pending stripes */
+  --warn-text: #6B4600;
+  --brick: #C2410C;           /* errors and rejections only */
+  --brick-text: #9A3412;
+
+  /* The loom (availability grid) */
+  --cell: #E9EAF1;            /* a working day, present */
+  --cell-rest: #F6F6F9;       /* weekly rest day or public holiday */
+  --cell-away: var(--accent);
+  --cell-pending: repeating-linear-gradient(135deg, var(--saffron) 0 4px, var(--saffron-stripe) 4px 8px);
+
+  /* Elevation */
+  --shadow-raised: 0 1px 0 var(--line), 0 12px 32px rgba(30, 27, 58, 0.06);
+  --shadow-sheet: 0 24px 64px rgba(30, 27, 58, 0.24);
+  --shadow-cta: 0 6px 18px rgba(79, 63, 224, 0.28);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121126;
+  --surface: #1C1B33;
+  --sheet: rgba(28, 27, 51, 0.94);
+  --bar: rgba(28, 27, 51, 0.78);
+  --scrim: rgba(5, 4, 15, 0.55);
+  --deep: #2A2752;
+  --line: #2E2D4D;
+  --line-soft: #28274A;
+  --line-strong: #3D3B66;
+  --ink: #ECEBF7;
+  --ink-2: #C5C3E0;
+  --muted: #A3A1C4;
+  --faint: #75739C;
+  --accent: #6A5CF0;
+  --accent-text: #A79FF8;
+  --accent-strong: #C3BDFB;
+  --accent-soft: #2D2A5E;
+  --accent-soft-2: #2D2A5E;
+  --accent-line: #45409A;
+  --accent-pressed-text: #DAD6FD;
+  --focus-ring: #A79FF8;
+  --mint: #3FBF8F;
+  --mint-soft: #173A30;
+  --mint-text: #7FD9B5;
+  --saffron-soft: #3B3016;
+  --saffron-text: #F2CC74;
+  --saffron-stripe: #8A6A1F;
+  --warn-text: #F2CC74;
+  --brick: #F07A4A;
+  --brick-text: #F59A73;
+  --cell: #2A2948;
+  --cell-rest: #201F3B;
+  --shadow-raised: 0 0 0 1px var(--line);
+  --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --shadow-cta: 0 6px 18px rgba(106, 92, 240, 0.35);
+}
+
+/* Follow the OS when the user hasn't chosen a theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121126; --surface: #1C1B33; --sheet: rgba(28, 27, 51, 0.94); --bar: rgba(28, 27, 51, 0.78);
+    --scrim: rgba(5, 4, 15, 0.55); --deep: #2A2752; --line: #2E2D4D; --line-soft: #28274A; --line-strong: #3D3B66;
+    --ink: #ECEBF7; --ink-2: #C5C3E0; --muted: #A3A1C4; --faint: #75739C;
+    --accent: #6A5CF0; --accent-text: #A79FF8; --accent-strong: #C3BDFB; --accent-soft: #2D2A5E; --accent-soft-2: #2D2A5E;
+    --accent-line: #45409A; --accent-pressed-text: #DAD6FD; --focus-ring: #A79FF8;
+    --mint: #3FBF8F; --mint-soft: #173A30; --mint-text: #7FD9B5;
+    --saffron-soft: #3B3016; --saffron-text: #F2CC74; --saffron-stripe: #8A6A1F; --warn-text: #F2CC74;
+    --brick: #F07A4A; --brick-text: #F59A73; --cell: #2A2948; --cell-rest: #201F3B;
+    --shadow-raised: 0 0 0 1px var(--line); --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.5); --shadow-cta: 0 6px 18px rgba(106, 92, 240, 0.35);
+  }
+}
+
+:root {
+  /* Type: Readex Pro (Latin + Arabic), loaded from Google Fonts or self-hosted */
+  --font: 'Readex Pro', system-ui, sans-serif;
+  --text-display: 600 2.375rem/1.08 var(--font);  /* 38px page greeting, letter-spacing -0.025em */
+  --text-title: 600 1.375rem/1.2 var(--font);     /* 22px section titles, letter-spacing -0.015em */
+  --text-heading: 600 1.0625rem/1.3 var(--font);  /* 17px card titles */
+  --text-body: 400 0.9375rem/1.55 var(--font);    /* 15px body */
+  --text-small: 400 0.8125rem/1.45 var(--font);   /* 13px captions */
+  --text-tiny: 400 0.6875rem/1.3 var(--font);     /* 11px loom day labels only */
+  --number-hero: 600 2.75rem/1 var(--font);       /* 44px balance, letter-spacing -0.03em, tabular-nums */
+
+  /* Spacing (rem so it scales with the user's text size) */
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.25rem; --space-6: 1.75rem; --space-7: 2.5rem; --space-8: 3rem;
+
+  /* Radii: bigger surfaces get bigger corners */
+  --radius-chip: 999px;
+  --radius-cell: 6px;
+  --radius-control: 12px;   /* buttons, inputs */
+  --radius-card: 20px;
+  --radius-sheet: 24px;
+
+  /* Motion (see design README: springs, interruptible, from the current value) */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-press: 100ms;
+  --duration-fade: 200ms;
+  /* Springs, for a spring library (e.g. Motion): sheets bounce 0.15 duration 0.35; everything else bounce 0 duration 0.35 */
+
+  /* Touch */
+  --target-min: 44px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --sheet: var(--surface); --bar: var(--surface); }
+}

@@ -60,7 +60,8 @@ class Option(BaseModel):
 
 class DepartmentCount(BaseModel):
     department: str | None
-    count: int
+    count: int  # away today
+    total: int  # active people
 
 
 class OrganizationView(BaseModel):

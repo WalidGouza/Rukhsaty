@@ -26,6 +26,7 @@ test('profile card shows name, email, department, manager and roles', () => {
       profile={{
         first_name: 'Rachid',
         last_name: 'Amrani',
+        job_title: 'Responsable des opérations',
         email: 'manager@atlas-demo.example',
         department: 'Opérations',
         manager: 'Youssef Alaoui',
@@ -38,13 +39,13 @@ test('profile card shows name, email, department, manager and roles', () => {
   }
 })
 
-test('profile card shows "Aucun" when department and manager are missing', () => {
+test('profile card shows "Aucun" when job title, department and manager are missing', () => {
   const html = renderToString(
     <ProfileCard
-      profile={{ first_name: 'A', last_name: 'B', email: 'a@b.example', department: null, manager: null, roles: [] }}
+      profile={{ first_name: 'A', last_name: 'B', job_title: null, email: 'a@b.example', department: null, manager: null, roles: [] }}
     />,
   )
-  expect(html.match(/Aucun/g)).toHaveLength(3)
+  expect(html.match(/Aucun/g)).toHaveLength(4) // job title, department, manager, roles
 })
 
 test('API error codes map to French messages, unknown ones to a generic message', () => {

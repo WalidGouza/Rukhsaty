@@ -212,7 +212,11 @@ def test_hr_sees_everyone_with_leave_types_pending_and_structure(client, org):
     assert people["Fatima"]["manager_id"] == str(org["Rachid"])
     assert people["Salma"]["status"] == "pending"
     assert {p["leave_type"] for p in people["Mehdi"]["periods"]} == {"Congé annuel", "Sans solde"}
-    assert body["away_today"] == [{"department": "Opérations", "count": 1}]
+    assert body["away_today"] == [
+        {"department": None, "count": 0, "total": 3},  # Omar, Karim, Nadia
+        {"department": "Finance", "count": 0, "total": 2},
+        {"department": "Opérations", "count": 1, "total": 3},
+    ]
     assert {d["name"] for d in body["departments"]} == {"Opérations", "Finance"}
     assert [m["name"] for m in body["managers"]] == ["Rachid Test"]
 

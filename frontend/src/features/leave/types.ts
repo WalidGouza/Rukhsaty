@@ -3,6 +3,8 @@ export type LeaveType = {
   name: string
   uses_balance: boolean
   half_days_allowed: boolean
+  requires_document: boolean
+  fixed_days_per_event: number | null
 }
 
 export type LeaveRequest = {
@@ -17,6 +19,7 @@ export type LeaveRequest = {
   status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
   reason: string | null
   decision_comment: string | null
+  created_at: string
 }
 
 export type Balance = {

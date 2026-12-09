@@ -1,8 +1,10 @@
+import type { ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { days, formatDate } from '../../shared/i18n.ts'
-import { InboxCard } from './ApprovalsPage.tsx'
-import { Balances, Dates } from './LeavePage.tsx'
+import { DecisionCard } from './DecisionCard.tsx'
+import { datesText } from './format.ts'
+import { Balances } from './LeavePage.tsx'
 import type { Balance, LeaveRequest } from './types.ts'
 
 const request: LeaveRequest = {
@@ -17,7 +19,11 @@ const request: LeaveRequest = {
   status: 'SUBMITTED',
   reason: 'Voyage',
   decision_comment: null,
+  created_at: '2030-02-01T09:00:00Z',
 }
+
+// React separates adjacent text with <!-- -->; read the text as a person would
+const text = (el: ReactElement) => renderToString(el).replace(/<!-- -->/g, '')
 
 const balance = (over: Partial<Balance>): Balance => ({
   leave_type_id: 't1',
@@ -43,10 +49,9 @@ test('API dates are shown as calendar dates, never shifted by the timezone', () 
   expect(formatDate('2030-03-04')).toContain('2030')
 })
 
-test('a request shows its dates, half days and working days', () => {
-  const html = renderToString(<Dates request={request} />)
-  expect(html).toContain('(après-midi)')
-  expect(html).toContain('4,5 jours')
+test('a request shows its dates and half days', () => {
+  expect(datesText(request)).toContain('(après-midi)')
+  expect(datesText({ ...request, end_date: request.start_date, start_half: false })).toBe(formatDate(request.start_date))
 })
 
 test('balances show available days, and days taken for types without a balance', () => {
@@ -61,9 +66,9 @@ test('balances show available days, and days taken for types without a balance',
   expect(html).toContain('pris')
 })
 
-test('the approval card shows the balance after approval and who else is absent', () => {
-  const html = renderToString(
-    <InboxCard
+test('the decision card shows the balance before and after, and who else is away', () => {
+  const html = text(
+    <DecisionCard
       item={{
         request,
         employee: 'Fatima Zahra Ouazzani',
@@ -71,10 +76,10 @@ test('the approval card shows the balance after approval and who else is absent'
         available_after_approval: 8.5,
         absent_colleagues: ['Mehdi Kettani'],
       }}
-      act={async () => undefined}
+      decide={async () => null}
     />,
   )
-  for (const text of ['Fatima Zahra Ouazzani', 'Opérations', '8,5 jours', 'Mehdi Kettani', 'Approuver', 'Refuser']) {
-    expect(html).toContain(text)
+  for (const word of ['Fatima Zahra Ouazzani', 'Opérations', '13 →', '8,5 jours', 'Mehdi Kettani', 'Approuver le congé', 'Refuser']) {
+    expect(html).toContain(word)
   }
 })

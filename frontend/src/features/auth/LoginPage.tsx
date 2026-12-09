@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, api } from '../../shared/api.ts'
 import { errorMessage, t } from '../../shared/i18n.ts'
+import { Mark } from '../../shared/icons.tsx'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -26,18 +27,23 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="page page--centered">
+    <main className="login-page">
       <form className="card login" onSubmit={onSubmit} aria-describedby={error ? 'login-error' : undefined}>
-        <p className="brand">{t('appName')}</p>
-        <h1 className="title">{t('login.title')}</h1>
-        <p className="subtitle">{t('login.subtitle')}</p>
+        <p className="brand">
+          <Mark size={36} />
+          {t('appName')}
+        </p>
+        <div>
+          <h1 className="display">{t('login.title')}</h1>
+          <p className="sub">{t('login.subtitle')}</p>
+        </div>
 
         <label className="field">
-          <span>{t('login.email')}</span>
+          {t('login.email')}
           <input name="email" type="email" autoComplete="username" required autoFocus />
         </label>
         <label className="field">
-          <span>{t('login.password')}</span>
+          {t('login.password')}
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
 

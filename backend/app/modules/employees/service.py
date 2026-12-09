@@ -37,6 +37,7 @@ def get_my_profile(session: Session, current_user: CurrentUser) -> Profile:
     return Profile(
         first_name=employee.first_name,
         last_name=employee.last_name,
+        job_title=employee.job_title,
         email=auth_service.get_email(session, current_user),
         department=department.name if department else None,
         manager=f"{manager.first_name} {manager.last_name}" if manager else None,

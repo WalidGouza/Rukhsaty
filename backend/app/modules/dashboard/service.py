@@ -172,11 +172,12 @@ def organization_view(
             session, org_id, [e.id for e in active], today, today, include_pending=False
         )
     }
-    counts: dict[str | None, int] = {}
+    # Every department with active people, so the page can say "0 of 8 away"
+    counts: dict[str | None, list[int]] = {}
     for e in active:
-        if e.id in away_ids:
-            name = departments.get(e.department_id) if e.department_id else None
-            counts[name] = counts.get(name, 0) + 1
+        name = departments.get(e.department_id) if e.department_id else None
+        away, total = counts.get(name, [0, 0])
+        counts[name] = [away + (e.id in away_ids), total + 1]
 
     manager_ids = {e.manager_id for e in everyone if e.manager_id}
     return OrganizationView(
@@ -191,8 +192,8 @@ def organization_view(
             for e in staff
         ],
         away_today=[
-            DepartmentCount(department=name, count=n)
-            for name, n in sorted(counts.items(), key=lambda kv: kv[0] or "")
+            DepartmentCount(department=name, count=n, total=total)
+            for name, (n, total) in sorted(counts.items(), key=lambda kv: kv[0] or "")
         ],
         departments=[Option(id=i, name=n) for i, n in departments.items()],
         managers=sorted(

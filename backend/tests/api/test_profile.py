@@ -63,6 +63,7 @@ def test_my_profile_shows_name_email_department_manager_and_roles(client, team):
     assert response.json() == {
         "first_name": "Rachid",
         "last_name": "Amrani",
+        "job_title": None,
         "email": EMAIL,
         "department": "Opérations",
         "manager": "Youssef Alaoui",

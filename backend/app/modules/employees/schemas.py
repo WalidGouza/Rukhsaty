@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class Profile(BaseModel):
     first_name: str
     last_name: str
+    job_title: str | None
     email: str
     department: str | None
     manager: str | None

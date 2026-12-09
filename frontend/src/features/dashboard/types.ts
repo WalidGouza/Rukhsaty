@@ -31,7 +31,7 @@ export type Option = { id: string; name: string }
 export type OrganizationView = {
   range: Range
   people: OrgPerson[]
-  away_today: { department: string | null; count: number }[]
+  away_today: { department: string | null; count: number; total: number }[]
   departments: Option[]
   managers: Option[]
 }
