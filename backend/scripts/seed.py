@@ -61,6 +61,29 @@ EMPLOYEES = [
     ("Asmae", "Jaidi", "Opérations", 8, date(2024, 5, 20), None),
 ]
 
+JOB_TITLES = {
+    "Youssef": "Directeur général",
+    "Nadia": "Responsable administrative",
+    "Meryem": "Directrice des ressources humaines",
+    "Karim": "Chargé RH",
+    "Imane": "Assistante RH",
+    "Omar": "Directeur financier",
+    "Salma": "Comptable",
+    "Hamza": "Contrôleur de gestion",
+    "Rachid": "Responsable des opérations",
+    "Fatima Zahra": "Cheffe de projet",
+    "Mehdi": "Technicien",
+    "Laila": "Coordinatrice logistique",
+    "Anas": "Technicien",
+    "Zineb": "Planificatrice",
+    "Ayoub": "Technicien",
+    "Sara": "Cheffe d'équipe",
+    "Hicham": "Technicien",
+    "Ghita": "Acheteuse",
+    "Reda": "Magasinier",
+    "Asmae": "Assistante opérations",
+}
+
 
 def seed(session: Session) -> bool:
     """Insert the demo data. Returns False, changing nothing, if it is already there."""
@@ -91,6 +114,7 @@ def seed(session: Session) -> bool:
             user_id=user.id if user else None,
             first_name=first,
             last_name=last,
+            job_title=JOB_TITLES.get(first),
             department_id=departments[department].id,
             manager_id=employees[manager_index].id if manager_index is not None else None,
             hire_date=hired,
@@ -253,6 +277,20 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
     return True
 
 
+def fill_job_titles(session: Session) -> int:
+    """Gives demo employees seeded before job titles existed their title. Returns how many."""
+    org = session.scalar(select(Organization).where(Organization.name == ORGANIZATION_NAME))
+    if org is None:
+        return 0
+    staff = session.scalars(
+        select(Employee).where(Employee.organization_id == org.id, Employee.job_title.is_(None))
+    ).all()
+    for employee in staff:
+        employee.job_title = JOB_TITLES.get(employee.first_name)
+    session.flush()
+    return len(staff)
+
+
 def ensure_demo_logins(session: Session, provider: SupabaseAuth, password: str) -> int:
     """Gives every demo user without a login an account at the auth provider. Returns how many."""
     demo_emails = [f"{login}@{EMAIL_DOMAIN}" for login in DEMO_ROLES]
@@ -279,6 +317,7 @@ def main() -> None:
         created = seed(session)
         print("Demo data created." if created else "Demo data already present.")
         print("Leave data created." if seed_leave(session) else "Leave data already present.")
+        fill_job_titles(session)
         if not password:
             print("DEMO_PASSWORD is not set: demo accounts have no login. Set it in .env.")
             return

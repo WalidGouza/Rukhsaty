@@ -4,6 +4,7 @@ Every public function takes the caller, checks permissions, applies the business
 writes the audit entry and commits, in that order and in one transaction."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -737,3 +738,78 @@ def hr_cancel(
     _transition(session, current_user, request, "hr_cancel", reason)
     session.commit()
     return _schema(session, request)
+
+
+# --- Availability, for the dashboard (RUK-48) ---------------------------------------------------
+
+# A person's status, least to most significant. v2 adds "on_mission": append it here.
+AVAILABILITY = ("present", "pending", "absent")
+_REQUEST_AVAILABILITY = {"SUBMITTED": "pending", "APPROVED": "absent"}
+
+
+@dataclass(frozen=True)
+class Away:
+    employee_id: uuid.UUID
+    start_date: date
+    end_date: date
+    status: str
+    leave_type: str
+
+
+def absences(
+    session: Session,
+    organization_id: uuid.UUID,
+    employee_ids: list[uuid.UUID],
+    start: date,
+    end: date,
+    *,
+    include_pending: bool,
+) -> list[Away]:
+    """Leave overlapping [start, end] for these employees. Callers decide what each viewer
+    may see: pending requests and leave types are not for everyone."""
+    if not employee_ids:
+        return []
+    statuses = HOLDING_STATUSES if include_pending else ("APPROVED",)
+    requests = repository.list_requests(
+        session,
+        organization_id,
+        employee_ids=employee_ids,
+        statuses=statuses,
+        overlapping=(start, end),
+    )
+    names = _type_names(session, organization_id)
+    return [
+        Away(
+            r.employee_id,
+            r.start_date,
+            r.end_date,
+            _REQUEST_AVAILABILITY[r.status],
+            names.get(r.leave_type_id, ""),
+        )
+        for r in sorted(requests, key=lambda r: (r.start_date, r.id))
+    ]
+
+
+def summary_status(statuses: list[str]) -> str:
+    """The most significant status in a period: absent beats pending beats present."""
+    return max(statuses, key=AVAILABILITY.index, default="present")
+
+
+def available_balances(
+    session: Session, organization_id: uuid.UUID, employee_id: uuid.UUID, year: int
+) -> list[tuple[str, float]]:
+    """(leave type, available days) for every type that uses a balance (BR-LEAVE-05)."""
+    return [
+        (t.name, float(_balance(session, organization_id, employee_id, t, year).available))
+        for t in repository.list_types(session, organization_id, include_archived=False)
+        if t.uses_balance
+    ]
+
+
+def pending_decisions(session: Session, organization_id: uuid.UUID, approver_id: uuid.UUID) -> int:
+    """Submitted requests waiting for this approver."""
+    return len(
+        repository.list_requests(
+            session, organization_id, statuses=("SUBMITTED",), approver_id=approver_id
+        )
+    )

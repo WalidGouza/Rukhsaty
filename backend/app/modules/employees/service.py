@@ -125,3 +125,26 @@ def find_approver(session: Session, employee: Employee) -> Employee | None:
 
 def full_name(employee: Employee) -> str:
     return f"{employee.first_name} {employee.last_name}"
+
+
+def direct_reports(
+    session: Session, manager: Employee, include_deactivated=False
+) -> list[Employee]:
+    reports = repository.list_reports(session, manager.organization_id, manager.id)
+    return [e for e in reports if include_deactivated or e.status == "active"]
+
+
+def team_peers(session: Session, employee: Employee) -> list[Employee]:
+    """Active colleagues who share the employee's manager, the employee excluded (glossary: team)."""
+    if employee.manager_id is None:
+        return []
+    peers = repository.list_reports(session, employee.organization_id, employee.manager_id)
+    return [e for e in peers if e.id != employee.id and e.status == "active"]
+
+
+def all_employees(session: Session, organization_id: uuid.UUID) -> list[Employee]:
+    return repository.list_all_employees(session, organization_id)
+
+
+def department_names(session: Session, organization_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    return {d.id: d.name for d in repository.list_departments(session, organization_id)}

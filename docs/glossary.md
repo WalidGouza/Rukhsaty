@@ -9,7 +9,8 @@ the UI and help with domain research.
 | User | Utilisateur | A login account. Belongs to one organization. Can be invited, active or deactivated. |
 | Employee | Salarié | An HR record (name, manager, department, hire date, balances). Linked to at most one user. |
 | Manager | Responsable | The employee who approves another employee's requests. Each employee has at most one. |
-| Department | Département | Grouping of employees, used for reporting and coverage. |
+| Department | Département | Functional grouping (Finance, IT…), used for reporting and coverage. Separate from the reporting line: a team can span departments. |
+| Team | Équipe | Employees who share the same manager. A manager's team is their direct reports; an employee's team is their colleagues with the same manager. Not the same as a department. |
 | Role | Rôle | A set of permissions: employee, manager, hr, finance, admin (see roles-and-permissions.md). |
 | Leave | Congé / رخصة | Time off work, counted in days. No money involved. |
 | Leave type | Type de congé | Category of leave: annual, sick, unpaid, exceptional (marriage, birth, bereavement…). Configured per organization. |

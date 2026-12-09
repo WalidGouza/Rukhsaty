@@ -16,7 +16,7 @@ described here once this document is finalized.
   at the auth provider, decision 0005)
 - **revoked_session**: organization, user, session_id, expires_at (logged-out sessions whose
   tokens have not expired yet, decision 0005)
-- **employee**: organization, user (nullable), first/last name, department, manager (employee), hire date, status
+- **employee**: organization, user (nullable), first/last name, job title (nullable), department, manager (employee), hire date, status
 - **department**: organization, name
 - **role_assignment**: user, role
 - **invitation**: organization, email, roles, token hash, expires_at, accepted_at

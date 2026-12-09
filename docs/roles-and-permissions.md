@@ -1,8 +1,8 @@
 # Roles and permissions
 
 A user can hold several roles (a manager is also an employee). Permissions are checked in the
-service layer on every action, never only in the UI. "Team" means employees whose manager is the
-current user (direct reports in v1).
+service layer on every action, never only in the UI. "Team" is defined in the glossary: for a
+manager, their direct reports (indirect reports are out of scope in v1).
 
 | Action | Employee | Manager | HR | Finance | Admin |
 |---|---|---|---|---|---|
@@ -21,3 +21,17 @@ current user (direct reports in v1).
 
 Rules that always apply: no self-approval (BR-GEN-03), and everything is scoped to the user's
 organization (BR-GEN-01).
+
+## Home dashboard (RUK-48)
+What each role sees of other people on the dashboard. Filtering happens in the API: the frontend
+never receives more.
+
+| Dashboard data | Employee | Manager | HR | Finance | Admin |
+|---|---|---|---|---|---|
+| My manager and my team (colleagues sharing my manager), approved absences only, no leave type | ✓ | ✓ | ✓ | ✓ | ✓ |
+| My direct reports: status, leave type, pending requests, available balance, my pending count | | ✓ | | | |
+| Organization directory and org chart (department, manager, job title), who is away today | | | ✓ | | ✓ |
+| Everyone's leave types and pending requests | | | ✓ | | |
+
+Admin sees approved absences without the leave type. Finance gets the employee view only.
+Deactivated people are hidden by default (BR-GEN-05).

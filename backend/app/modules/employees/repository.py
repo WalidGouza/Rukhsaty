@@ -86,3 +86,35 @@ def list_department_employee_ids(
             )
         )
     )
+
+
+def list_all_employees(session: Session, organization_id: uuid.UUID) -> list[Employee]:
+    return list(
+        session.scalars(
+            select(Employee)
+            .where(Employee.organization_id == organization_id)
+            .order_by(Employee.last_name, Employee.first_name)
+        )
+    )
+
+
+def list_reports(
+    session: Session, organization_id: uuid.UUID, manager_id: uuid.UUID
+) -> list[Employee]:
+    return list(
+        session.scalars(
+            select(Employee)
+            .where(Employee.organization_id == organization_id, Employee.manager_id == manager_id)
+            .order_by(Employee.last_name, Employee.first_name)
+        )
+    )
+
+
+def list_departments(session: Session, organization_id: uuid.UUID) -> list[Department]:
+    return list(
+        session.scalars(
+            select(Department)
+            .where(Department.organization_id == organization_id)
+            .order_by(Department.name)
+        )
+    )

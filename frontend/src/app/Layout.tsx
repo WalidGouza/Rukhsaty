@@ -36,6 +36,7 @@ export default function Layout() {
       <header className="topbar">
         <span className="brand">{t('appName')}</span>
         <nav className="nav" aria-label={t('nav.label')}>
+          <NavLink to="/home">{t('nav.home')}</NavLink>
           <NavLink to="/leave">{t('nav.leave')}</NavLink>
           {approver && <NavLink to="/approvals">{t('nav.approvals')}</NavLink>}
           <NavLink to="/profile">{t('nav.profile')}</NavLink>

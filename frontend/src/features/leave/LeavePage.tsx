@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSession } from '../../app/session.ts'
 import { ApiError, api } from '../../shared/api.ts'
+import { today } from '../../shared/dates.ts'
 import { days, errorMessage, formatDate, formatDateTime, label, t } from '../../shared/i18n.ts'
 import type { Balance, HistoryEntry, LeaveRequest, LeaveType } from './types.ts'
 
 const thisYear = new Date().getFullYear()
-
-/** Today as YYYY-MM-DD in local time, comparable with API dates. */
-function today() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
 const STATUSES = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED', 'CANCELLED'] as const
 
 export default function LeavePage() {

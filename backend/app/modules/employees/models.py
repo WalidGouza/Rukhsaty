@@ -28,6 +28,7 @@ class Employee(OrganizationScoped, Base):
     )
     first_name: Mapped[str] = mapped_column(String(100))
     last_name: Mapped[str] = mapped_column(String(100))
+    job_title: Mapped[str | None] = mapped_column(String(120))
     department_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("department.id", ondelete="RESTRICT"), index=True
     )
