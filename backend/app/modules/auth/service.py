@@ -10,6 +10,7 @@ from app.modules.auth import repository
 from app.modules.auth.models import User
 from app.modules.auth.provider import (
     AuthProviderUnavailable,
+    EmailAlreadyRegistered,
     InvalidProviderCredentials,
     SupabaseAuth,
     Tokens,
@@ -85,7 +86,7 @@ def authenticate(session: Session, jwt_secret: str, access_token: str | None) ->
             jwt_secret,
             algorithms=["HS256"],
             audience="authenticated",
-            options={"require": ["exp", "sub", "session_id"]},
+            options={"require": ["exp", "iat", "sub", "session_id"]},
         )
         auth_user_id = uuid.UUID(claims["sub"])
         session_id = uuid.UUID(claims["session_id"])
@@ -96,6 +97,9 @@ def authenticate(session: Session, jwt_secret: str, access_token: str | None) ->
         raise NotAuthenticated
     user = repository.get_user_by_auth_id(session, auth_user_id)
     if user is None or user.status != "active":
+        raise NotAuthenticated
+    # iat has no fractions: a token from the very second of the cut-off is refused too
+    if user.sessions_valid_from and claims["iat"] <= user.sessions_valid_from.timestamp():
         raise NotAuthenticated
     return CurrentUser(
         user_id=user.id,
@@ -140,17 +144,65 @@ class EmailTaken(DomainError):
     code = "email_taken"
 
 
-def create_invited_user(session: Session, organization_id: uuid.UUID, email: str) -> uuid.UUID:
+def create_invited_user(session: Session, organization_id: uuid.UUID, email: str) -> User:
     """An account that can't log in yet: the invitation (RUK-22/23) lets them set a password."""
     if repository.email_taken(session, email):
         raise EmailTaken
     user = User(organization_id=organization_id, email=email, status="invited")
     session.add(user)
     session.flush()
-    return user.id
+    return user
 
 
-def get_emails(
+def get_user(session: Session, organization_id: uuid.UUID, user_id: uuid.UUID) -> User | None:
+    return repository.get_user(session, organization_id, user_id)
+
+
+def get_users(
     session: Session, organization_id: uuid.UUID, user_ids: set[uuid.UUID]
-) -> dict[uuid.UUID, str]:
-    return repository.get_emails(session, organization_id, user_ids)
+) -> dict[uuid.UUID, User]:
+    return {u.id: u for u in repository.list_users(session, organization_id, user_ids)}
+
+
+def get_user_by_email(session: Session, email: str) -> User | None:
+    return repository.get_user_by_email(session, email)
+
+
+def change_email(session: Session, user: User, email: str) -> None:
+    """Corrects the address of someone who hasn't accepted their invitation yet."""
+    if repository.email_taken(session, email):
+        raise EmailTaken
+    user.email = email
+
+
+def end_sessions(user: User) -> None:
+    """Every session the user has now stops working."""
+    user.sessions_valid_from = datetime.now(UTC)
+
+
+def create_login(provider: SupabaseAuth, user: User, password: str) -> uuid.UUID:
+    """The user's account at the auth provider, under the user's own id: if an earlier attempt
+    got this far and then failed, that account is recognised and reused."""
+    try:
+        try:
+            return provider.admin_create_user(user.email, password, user.id)
+        except EmailAlreadyRegistered:
+            provider.admin_set_password(user.id, password)
+            return user.id
+    except AuthProviderUnavailable:
+        raise AuthUnavailable from None
+
+
+def change_password(provider: SupabaseAuth, user: User, password: str) -> None:
+    assert user.auth_user_id is not None
+    try:
+        provider.admin_set_password(user.auth_user_id, password)
+    except AuthProviderUnavailable:
+        raise AuthUnavailable from None
+
+
+def sign_in_quietly(provider: SupabaseAuth, email: str, password: str) -> Tokens | None:
+    try:
+        return provider.password_sign_in(email, password)
+    except InvalidProviderCredentials, AuthProviderUnavailable:
+        return None

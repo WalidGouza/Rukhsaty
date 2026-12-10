@@ -646,6 +646,27 @@ def inbox(session: Session, current_user: CurrentUser) -> list[InboxItem]:
     return items
 
 
+def reroute_pending(session: Session, current_user: CurrentUser, approver: Employee) -> None:
+    """BR-GEN-07: requests waiting for someone just deactivated go to their own manager, and
+    with none, to HR. Part of the caller's transaction."""
+    for request in repository.list_requests(
+        session, approver.organization_id, statuses=("SUBMITTED",), approver_id=approver.id
+    ):
+        new = employees.find_approver(session, approver)
+        if new and new.id == request.employee_id:  # BR-GEN-03: never to the requester
+            new = employees.find_approver(session, new)
+        new_id = new.id if new else None
+        _audit(
+            session,
+            current_user,
+            "leave_request.reroute",
+            request,
+            old={"approver_employee_id": approver.id},
+            new={"approver_employee_id": new_id},
+        )
+        request.approver_employee_id = new_id
+
+
 def _absent_colleagues(session: Session, employee: Employee, request: LeaveRequest) -> list[str]:
     """Who else in the department is off, or asked to be, during the request (RUK-37 AC1)."""
     colleague_ids = employees.department_colleague_ids(session, employee)

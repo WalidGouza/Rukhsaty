@@ -7,6 +7,8 @@ from app.core import health
 from app.core.config import ConfigError, Settings, load_settings
 from app.core.database import make_engine
 from app.core.errors import register_error_handlers
+from app.core.mail import Mailer
+from app.modules.accounts import router as accounts_router
 from app.modules.auth import router as auth_router
 from app.modules.auth.provider import SupabaseAuth
 from app.modules.auth.rate_limit import RateLimiter
@@ -28,9 +30,12 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.engine = make_engine(settings.database_url)
     app.state.auth_provider = SupabaseAuth(settings.auth_url, settings.auth_jwt_secret)
     app.state.login_limiter = RateLimiter()
+    app.state.reset_limiter = RateLimiter(max_attempts=3, window_seconds=900)
+    app.state.mailer = Mailer(settings)
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth_router.router)
+    app.include_router(accounts_router.router)
     app.include_router(employees_router.router)
     app.include_router(organizations_router.router)
     app.include_router(leave_router.router)

@@ -53,6 +53,7 @@
   --warn-text: #6B4600;
   --brick: #C2410C;           /* errors and rejections only */
   --brick-text: #9A3412;
+  --logo: #4F3FE0;            /* logo colour: Majorelle in light mode (see brand/README.md) */
 
   /* The loom (availability grid) */
   --cell: #E9EAF1;            /* a working day, present */
@@ -98,6 +99,7 @@
   --warn-text: #F2CC74;
   --brick: #F07A4A;
   --brick-text: #F59A73;
+  --logo: #FFFFFF;            /* logo is white in dark mode */
   --cell: #2A2948;
   --cell-rest: #201F3B;
   --shadow-raised: 0 0 0 1px var(--line);
@@ -116,7 +118,7 @@
     --accent-line: #45409A; --accent-pressed-text: #DAD6FD; --focus-ring: #A79FF8;
     --mint: #3FBF8F; --mint-soft: #173A30; --mint-text: #7FD9B5;
     --saffron-soft: #3B3016; --saffron-text: #F2CC74; --saffron-stripe: #8A6A1F; --warn-text: #F2CC74;
-    --brick: #F07A4A; --brick-text: #F59A73; --cell: #2A2948; --cell-rest: #201F3B;
+    --brick: #F07A4A; --brick-text: #F59A73; --logo: #FFFFFF; --cell: #2A2948; --cell-rest: #201F3B;
     --shadow-raised: 0 0 0 1px var(--line); --shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.5); --shadow-cta: 0 6px 18px rgba(106, 92, 240, 0.35);
   }
 }

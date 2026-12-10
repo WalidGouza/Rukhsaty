@@ -7,7 +7,25 @@ BASE = {
     "DATABASE_URL": "postgresql+psycopg://user:pass@localhost:5432/db",
     "AUTH_URL": "http://localhost:9999",
     "AUTH_JWT_SECRET": "a-test-secret-that-is-long-enough-123",
+    "APP_URL": "https://app.example/",
+    "SMTP_HOST": "smtp.example",
+    "MAIL_FROM": "Rukhsaty <no-reply@app.example>",
 }
+
+
+@pytest.mark.parametrize("name", ["APP_URL", "SMTP_HOST", "MAIL_FROM"])
+def test_email_settings_have_dev_defaults_but_are_required_in_prod(name):
+    environ = {k: v for k, v in BASE.items() if k != name}
+    load_settings(environ)
+    with pytest.raises(ConfigError, match=name):
+        load_settings({**environ, "APP_ENV": "prod"})
+
+
+def test_email_settings_are_read():
+    settings = load_settings({**BASE, "SMTP_PORT": "587"})
+    assert (settings.app_url, settings.smtp_port) == ("https://app.example", 587)
+    with pytest.raises(ConfigError, match="SMTP_PORT"):
+        load_settings({**BASE, "SMTP_PORT": "abc"})
 
 
 @pytest.mark.parametrize("raw", ["dev", "test", "prod"])

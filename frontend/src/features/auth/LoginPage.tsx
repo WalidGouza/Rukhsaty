@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError, api } from '../../shared/api.ts'
 import { errorMessage, t } from '../../shared/i18n.ts'
-import { Mark } from '../../shared/icons.tsx'
+import { Logo } from '../../shared/logo.tsx'
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const notice = (useLocation().state as { notice?: string } | null)?.notice
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -30,13 +31,17 @@ export default function LoginPage() {
     <main className="login-page">
       <form className="card login" onSubmit={onSubmit} aria-describedby={error ? 'login-error' : undefined}>
         <p className="brand">
-          <Mark size={36} />
-          {t('appName')}
+          <Logo height={36} />
         </p>
         <div>
           <h1 className="display">{t('login.title')}</h1>
           <p className="sub">{t('login.subtitle')}</p>
         </div>
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
 
         <label className="field">
           {t('login.email')}
@@ -56,6 +61,9 @@ export default function LoginPage() {
         <button className="button button--primary" type="submit" disabled={submitting}>
           {submitting ? t('login.submitting') : t('login.submit')}
         </button>
+        <Link className="button button--quiet" to="/forgot-password">
+          {t('login.forgot')}
+        </Link>
       </form>
     </main>
   )

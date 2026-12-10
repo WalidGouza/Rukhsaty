@@ -114,12 +114,15 @@ textarea {
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  padding: 0 var(--space-2);
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+  /* clear space: half the height of the R on every side */
+  padding: 0.5rem var(--space-2);
+  color: var(--logo);
   text-decoration: none;
+}
+
+.logo {
+  display: block;
+  flex: none;
 }
 
 .sidebar__nav {
@@ -1068,6 +1071,29 @@ textarea {
   height: 1.25rem;
   margin: 0;
   accent-color: var(--accent);
+}
+
+/* A group of checkboxes */
+.checks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+.checks legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* A form opened under its row */
+.panel {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
 
 .filters {

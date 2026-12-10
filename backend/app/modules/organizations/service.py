@@ -33,7 +33,7 @@ class InvalidRestDays(DomainError):
     code = "invalid_rest_days"
 
 
-def _organization(session: Session, organization_id: uuid.UUID) -> Organization:
+def get_organization(session: Session, organization_id: uuid.UUID) -> Organization:
     org = repository.get_organization(session, organization_id)
     assert org is not None, "a signed-in user always has an organization"
     return org
@@ -41,12 +41,12 @@ def _organization(session: Session, organization_id: uuid.UUID) -> Organization:
 
 def today(session: Session, organization_id: uuid.UUID) -> date:
     """'Today' in the organization's timezone, not the server's."""
-    tz = ZoneInfo(_organization(session, organization_id).timezone)
+    tz = ZoneInfo(get_organization(session, organization_id).timezone)
     return datetime.now(tz).date()
 
 
 def rest_days(session: Session, organization_id: uuid.UUID) -> frozenset[int]:
-    settings = _organization(session, organization_id).settings
+    settings = get_organization(session, organization_id).settings
     return frozenset(settings.get("weekly_rest_days", DEFAULT_REST_DAYS))
 
 
@@ -65,7 +65,7 @@ def set_rest_days(session: Session, current_user: CurrentUser, days: list[int]) 
     new = sorted(set(days))
     if any(d < 1 or d > 7 for d in new) or len(new) > 6:
         raise InvalidRestDays
-    org = _organization(session, current_user.organization_id)
+    org = get_organization(session, current_user.organization_id)
     old = sorted(org.settings.get("weekly_rest_days", DEFAULT_REST_DAYS))
     # Reassign: JSONB changes in place are not tracked. Approved requests keep their stored days.
     org.settings = {**org.settings, "weekly_rest_days": new}

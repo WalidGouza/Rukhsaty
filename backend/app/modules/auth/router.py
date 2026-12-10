@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.auth import service
+from app.modules.auth.provider import Tokens
 from app.modules.auth.service import CurrentUser
 
 SESSION_COOKIE = "rukhsaty_session"
@@ -24,6 +25,18 @@ def get_current_user(request: Request, db: Annotated[Session, Depends(get_db)]) 
     return service.authenticate(db, request.app.state.settings.auth_jwt_secret, token)
 
 
+def set_session_cookie(request: Request, response: Response, tokens: Tokens) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        tokens.access_token,
+        max_age=tokens.expires_in,
+        httponly=True,
+        samesite="lax",
+        secure=request.app.state.settings.secure_cookies,
+        path="/",
+    )
+
+
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 def login(
     body: LoginRequest,
@@ -39,15 +52,7 @@ def login(
         password=body.password,
         client_ip=request.client.host if request.client else "unknown",
     )
-    response.set_cookie(
-        SESSION_COOKIE,
-        tokens.access_token,
-        max_age=tokens.expires_in,
-        httponly=True,
-        samesite="lax",
-        secure=request.app.state.settings.secure_cookies,
-        path="/",
-    )
+    set_session_cookie(request, response, tokens)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

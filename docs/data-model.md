@@ -13,13 +13,14 @@ described here once this document is finalized.
 ## Core (v0)
 - **organization**: name, email domain(s), timezone, default currency, settings
 - **user**: organization, email, status (invited/active/deactivated), auth_user_id (the account
-  at the auth provider, decision 0005)
+  at the auth provider, decision 0005), sessions_valid_from (tokens issued up to then are refused:
+  password reset, deactivation)
 - **revoked_session**: organization, user, session_id, expires_at (logged-out sessions whose
   tokens have not expired yet, decision 0005)
 - **employee**: organization, user (nullable), first/last name, job title (nullable), department, manager (employee), hire date, status
 - **department**: organization, name (unique per organization), archived (never deleted; archived only once no active employee is in it)
 - **role_assignment**: user, role
-- **invitation**: organization, email, roles, token hash, expires_at, accepted_at
+- **account_link**: organization, user, purpose (invitation/password_reset), token hash, expires_at, used_at. Single use; an invitation's email and roles live on the user it creates (status invited)
 - **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp (`created_at`). Append-only: a database trigger refuses UPDATE and DELETE (BR-GEN-02)
 
 ## Leave (v1)

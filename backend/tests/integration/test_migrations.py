@@ -14,6 +14,7 @@ CORE_TABLES = {
     "leave_type",
     "leave_balance_entry",
     "leave_request",
+    "account_link",
 }
 
 

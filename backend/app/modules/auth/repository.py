@@ -45,14 +45,18 @@ def email_taken(session: Session, email: str) -> bool:
     return bool(session.scalar(select(exists().where(func.lower(User.email) == email.lower()))))
 
 
-def get_emails(
+def get_user_by_email(session: Session, email: str) -> User | None:
+    # Identity lookup: no organization is known yet (password reset)
+    return session.scalar(select(User).where(func.lower(User.email) == email.lower()))
+
+
+def list_users(
     session: Session, organization_id: uuid.UUID, user_ids: set[uuid.UUID]
-) -> dict[uuid.UUID, str]:
+) -> list[User]:
     if not user_ids:
-        return {}
-    rows = session.execute(
-        select(User.id, User.email).where(
-            User.organization_id == organization_id, User.id.in_(user_ids)
+        return []
+    return list(
+        session.scalars(
+            select(User).where(User.organization_id == organization_id, User.id.in_(user_ids))
         )
     )
-    return {user_id: email for user_id, email in rows}

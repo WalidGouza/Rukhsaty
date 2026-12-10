@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
+import ForgotPasswordPage from '../features/auth/ForgotPasswordPage.tsx'
 import LoginPage from '../features/auth/LoginPage.tsx'
+import SetPasswordPage from '../features/auth/SetPasswordPage.tsx'
 import HomePage from '../features/dashboard/HomePage.tsx'
 import PeoplePage from '../features/employees/PeoplePage.tsx'
 import ProfilePage from '../features/employees/ProfilePage.tsx'
@@ -12,6 +14,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/invitation" element={<SetPasswordPage kind="invitation" />} />
+      <Route path="/reset-password" element={<SetPasswordPage kind="reset" />} />
       <Route element={<Layout />}>
         <Route path="/home" element={<HomePage />} />
         <Route path="/leave" element={<LeavePage />} />

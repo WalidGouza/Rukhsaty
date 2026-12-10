@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -6,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import DomainError, Forbidden
 from app.modules.audit import service as audit
 from app.modules.auth import service as auth_service
+from app.modules.auth.models import User
 from app.modules.auth.service import CurrentUser
 from app.modules.employees import repository
 from app.modules.employees.models import ROLES, Department, Employee, RoleAssignment
@@ -69,6 +71,31 @@ def get_actor(session: Session, current_user: CurrentUser) -> Actor:
         raise ProfileNotFound
     roles = repository.list_roles(session, org_id, current_user.user_id)
     return Actor(current_user.user_id, org_id, employee, frozenset(roles))
+
+
+def get_roles(session: Session, organization_id: uuid.UUID, user_id: uuid.UUID) -> set[str]:
+    return set(repository.list_roles(session, organization_id, user_id))
+
+
+def set_roles(
+    session: Session, organization_id: uuid.UUID, user_id: uuid.UUID, roles: set[str]
+) -> None:
+    """The caller checks permissions and writes the audit entry."""
+    current = repository.list_role_assignments(session, organization_id, user_ids={user_id})
+    for assignment in current:
+        if assignment.role not in roles:
+            session.delete(assignment)
+    session.add_all(
+        RoleAssignment(organization_id=organization_id, user_id=user_id, role=role)
+        for role in sorted(roles - {a.role for a in current})
+    )
+
+
+def lock_users_with_role(session: Session, organization_id: uuid.UUID, role: str) -> set[uuid.UUID]:
+    assignments = repository.list_role_assignments(
+        session, organization_id, role=role, for_update=True
+    )
+    return {a.user_id for a in assignments}
 
 
 def get_employee(
@@ -286,7 +313,7 @@ def archive_department(
     return department
 
 
-def _record(employee: Employee, email: str | None) -> EmployeeRecord:
+def _record(employee: Employee, user: User | None, roles: set[str]) -> EmployeeRecord:
     return EmployeeRecord(
         id=employee.id,
         first_name=employee.first_name,
@@ -296,7 +323,9 @@ def _record(employee: Employee, email: str | None) -> EmployeeRecord:
         manager_id=employee.manager_id,
         hire_date=employee.hire_date,
         status=employee.status,
-        email=email,
+        email=user.email if user else None,
+        account=user.status if user else None,
+        roles=sorted(roles, key=ROLES.index),
     )
 
 
@@ -304,8 +333,12 @@ def list_people(session: Session, current_user: CurrentUser) -> list[EmployeeRec
     _require_people_role(session, current_user)
     org_id = current_user.organization_id
     people = repository.list_all_employees(session, org_id)
-    emails = auth_service.get_emails(session, org_id, {e.user_id for e in people if e.user_id})
-    return [_record(e, emails.get(e.user_id) if e.user_id else None) for e in people]
+    user_ids = {e.user_id for e in people if e.user_id}
+    users = auth_service.get_users(session, org_id, user_ids)
+    roles: defaultdict[uuid.UUID | None, set[str]] = defaultdict(set)
+    for a in repository.list_role_assignments(session, org_id, user_ids=user_ids):
+        roles[a.user_id].add(a.role)
+    return [_record(e, users.get(e.user_id), roles[e.user_id]) for e in people]
 
 
 def _check_department(session, org_id, department_id, current_id) -> None:
@@ -347,13 +380,15 @@ def create_employee(
     org_id = current_user.organization_id
     _check_department(session, org_id, body.department_id, None)
     _check_manager(session, org_id, body.manager_id, None)
-    user_id = None
+    user = None
+    roles: set[str] = set()
     if body.email:
-        user_id = auth_service.create_invited_user(session, org_id, body.email)
-        session.add(RoleAssignment(organization_id=org_id, user_id=user_id, role="employee"))
+        user = auth_service.create_invited_user(session, org_id, body.email)
+        roles = {"employee"}
+        set_roles(session, org_id, user.id, roles)
     employee = Employee(
         organization_id=org_id,
-        user_id=user_id,
+        user_id=user.id if user else None,
         status="active",
         **body.model_dump(include=set(_EDITABLE)),
     )
@@ -367,7 +402,7 @@ def create_employee(
         new={**_snapshot(employee), "email": body.email},
     )
     session.commit()
-    return _record(employee, body.email)
+    return _record(employee, user, roles)
 
 
 def update_employee(
@@ -395,9 +430,10 @@ def update_employee(
             new={f: new[f] for f in changed},
         )
         session.commit()
-    email = (
-        auth_service.get_emails(session, org_id, {employee.user_id}).get(employee.user_id)
-        if employee.user_id
-        else None
+    if employee.user_id is None:
+        return _record(employee, None, set())
+    return _record(
+        employee,
+        auth_service.get_user(session, org_id, employee.user_id),
+        get_roles(session, org_id, employee.user_id),
     )
-    return _record(employee, email)

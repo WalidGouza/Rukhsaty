@@ -47,6 +47,25 @@ def list_roles(session: Session, organization_id: uuid.UUID, user_id: uuid.UUID)
     )
 
 
+def list_role_assignments(
+    session: Session,
+    organization_id: uuid.UUID,
+    *,
+    user_ids: set[uuid.UUID] | None = None,
+    role: str | None = None,
+    for_update=False,
+) -> list[RoleAssignment]:
+    query = select(RoleAssignment).where(RoleAssignment.organization_id == organization_id)
+    if user_ids is not None:
+        query = query.where(RoleAssignment.user_id.in_(user_ids))
+    if role is not None:
+        query = query.where(RoleAssignment.role == role)
+    if for_update:
+        # A stable order, so two callers locking the same rows can't deadlock
+        query = query.order_by(RoleAssignment.id).with_for_update()
+    return list(session.scalars(query))
+
+
 def list_employees(
     session: Session, organization_id: uuid.UUID, employee_ids: set[uuid.UUID]
 ) -> list[Employee]:

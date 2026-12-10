@@ -56,3 +56,6 @@ class EmployeeRecord(BaseModel):
     hire_date: Date
     status: str
     email: str | None
+    # The login account: invited, active or deactivated; none without an account
+    account: str | None
+    roles: list[str]

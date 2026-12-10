@@ -12,7 +12,8 @@ backend/
     main.py                 FastAPI app, router registration
     core/                   config (APP_ENV), database session, security, errors, i18n
     modules/
-      auth/                 login, invites, sessions/tokens
+      accounts/             invitations, password resets, roles, deactivation (spans auth, employees, leave)
+      auth/                 login, sessions/tokens
       organizations/        organization, settings, holidays
       employees/            employees, departments, managers, roles
       leave/                leave types, balances, leave requests  ← reference module

@@ -1,32 +1,23 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
-import { formatDate, t } from '../../shared/i18n.ts'
+import { formatDate, t, type MessageKey } from '../../shared/i18n.ts'
+import AccountPanel from './AccountPanel.tsx'
+import { mayDeactivate, type EmployeeRecord } from './types.ts'
 
 export type Department = { id: string; name: string; archived: boolean }
 
-export type EmployeeRecord = {
-  id: string
-  first_name: string
-  last_name: string
-  job_title: string | null
-  department_id: string | null
-  manager_id: string | null
-  hire_date: string
-  status: string
-  email: string | null
-}
-
 type Notice = { text: string; error?: boolean } | null
 
-/** HR and Admin: departments and employee records (RUK-25). The API enforces every rule. */
+/** HR and Admin: departments, employee records (RUK-25) and their accounts (RUK-22/26/27). The API enforces every rule. */
 export default function PeoplePage() {
-  const { failure } = useSession()
+  const { failure, profile } = useSession()
   const [departments, setDepartments] = useState<Department[] | null>(null)
   const [people, setPeople] = useState<EmployeeRecord[] | null>(null)
   const [editing, setEditing] = useState<EmployeeRecord | null>(null)
   const [formKey, setFormKey] = useState(0)
   const [query, setQuery] = useState('')
+  const [panel, setPanel] = useState<{ id: string; mode: 'invite' | 'roles' } | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
 
   const reload = useCallback(() => {
@@ -48,6 +39,19 @@ export default function PeoplePage() {
   const deptName = new Map(departments?.map((d) => [d.id, d.name]))
   const needle = query.trim().toLowerCase()
   const shown = people?.filter((p) => `${p.first_name} ${p.last_name}`.toLowerCase().includes(needle))
+
+  async function setActive(p: EmployeeRecord, active: boolean) {
+    if (!active && !window.confirm(`${p.first_name} ${p.last_name}\n\n${t('account.deactivateConfirm')}`)) return
+    try {
+      await api(`/employees/${p.id}/${active ? 'reactivate' : 'deactivate'}`, { method: 'POST' })
+      setPanel(null)
+      say(t(active ? 'account.reactivated' : 'account.deactivated'))
+      reload()
+    } catch (err) {
+      setNotice({ text: failure(err), error: true })
+      window.scrollTo({ top: 0, behavior: 'smooth' }) // the message is at the top of a long list
+    }
+  }
 
   function done(text: string) {
     setEditing(null)
@@ -100,8 +104,8 @@ export default function PeoplePage() {
             {shown.map((p) => {
               const manager = p.manager_id ? byId.get(p.manager_id) : undefined
               return (
-                <li key={p.id} className={`section${p.status !== 'active' ? ' inactive' : ''}`}>
-                  <div className="line">
+                <li key={p.id} className="section">
+                  <div className={`line${p.status !== 'active' ? ' inactive' : ''}`}>
                     <div className="grow">
                       <p className="line__title">
                         {p.first_name} {p.last_name}
@@ -115,8 +119,19 @@ export default function PeoplePage() {
                         {t('people.hired')} {formatDate(p.hire_date)}
                       </p>
                       {p.email && <p className="sub">{p.email}</p>}
+                      {p.roles.length > 0 && (
+                        <p className="sub">
+                          {t('profile.roles')} : {p.roles.map((r) => t(`role.${r}` as MessageKey)).join(', ')}
+                        </p>
+                      )}
                     </div>
-                    {p.status !== 'active' && <span className="chip chip--deactivated">{t('home.deactivated')}</span>}
+                    {p.status !== 'active' ? (
+                      <span className="chip chip--deactivated">{t('home.deactivated')}</span>
+                    ) : p.account === 'invited' ? (
+                      <span className="chip chip--pending">{t('account.pending')}</span>
+                    ) : (
+                      !p.account && <span className="chip">{t('account.none')}</span>
+                    )}
                   </div>
                   <div className="actions actions--start">
                     <button
@@ -129,7 +144,52 @@ export default function PeoplePage() {
                     >
                       {t('people.edit')}
                     </button>
+                    {p.status === 'active' && p.account !== 'active' && (
+                      <button
+                        className="button button--secondary button--small"
+                        type="button"
+                        onClick={() => setPanel({ id: p.id, mode: 'invite' })}
+                      >
+                        {t(p.account ? 'account.inviteAgain' : 'account.invite')}
+                      </button>
+                    )}
+                    {p.account === 'active' && (
+                      <button
+                        className="button button--secondary button--small"
+                        type="button"
+                        onClick={() => setPanel({ id: p.id, mode: 'roles' })}
+                      >
+                        {t('account.roles')}
+                      </button>
+                    )}
+                    {mayDeactivate(profile.roles, p) &&
+                      (p.status === 'active' ? (
+                        <button
+                          className="button button--danger button--small"
+                          type="button"
+                          onClick={() => void setActive(p, false)}
+                        >
+                          {t('account.deactivate')}
+                        </button>
+                      ) : (
+                        <button
+                          className="button button--secondary button--small"
+                          type="button"
+                          onClick={() => void setActive(p, true)}
+                        >
+                          {t('account.reactivate')}
+                        </button>
+                      ))}
                   </div>
+                  {panel?.id === p.id && (
+                    <AccountPanel
+                      key={panel.mode}
+                      person={p}
+                      mode={panel.mode}
+                      onDone={(text) => (say(text), reload())}
+                      onClose={() => setPanel(null)}
+                    />
+                  )}
                 </li>
               )
             })}

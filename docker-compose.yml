@@ -1,4 +1,4 @@
-# Local services for development: PostgreSQL and Supabase Auth. The API and the frontend run
+# Local services for development: PostgreSQL, Supabase Auth and a test inbox. The API and the frontend run
 # directly on your machine (see README). Settings come from .env (see .env.example).
 services:
   db:
@@ -61,6 +61,13 @@ services:
     depends_on:
       auth-db-init:
         condition: service_completed_successfully
+
+  # Catches every email the API sends in dev: read them at http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "${SMTP_PORT:-1025}:1025"
+      - "${MAIL_UI_PORT:-8025}:8025"
 
 volumes:
   db-data:

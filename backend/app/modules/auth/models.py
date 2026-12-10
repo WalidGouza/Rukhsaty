@@ -18,6 +18,8 @@ class User(OrganizationScoped, Base):
     status: Mapped[str] = mapped_column(String(20))
     # The user's id at the auth provider (Supabase Auth); null until they have a login
     auth_user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
+    # Tokens issued up to this moment are refused (password reset, deactivation)
+    sessions_valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint(f"status IN {USER_STATUSES}", name="status"),

@@ -10,11 +10,11 @@ import {
   CheckIcon,
   HomeIcon,
   LogOutIcon,
-  Mark,
   PlusIcon,
   UserIcon,
   UsersIcon,
 } from '../shared/icons.tsx'
+import { Logo } from '../shared/logo.tsx'
 import { initials, type Session } from './session.ts'
 
 type Item = { to: string; label: string; icon: ReactNode; badge?: number }
@@ -78,8 +78,7 @@ export default function Layout() {
     <div className="shell">
       <aside className="sidebar">
         <Link className="brand" to="/home">
-          <Mark />
-          {t('appName')}
+          <Logo />
         </Link>
         <nav className="sidebar__nav" aria-label={t('nav.label')}>
           {items.map((item) => (
@@ -114,8 +113,7 @@ export default function Layout() {
 
       <header className="topbar">
         <Link className="brand" to="/home">
-          <Mark />
-          {t('appName')}
+          <Logo height={26} />
         </Link>
         {profile && (
           <Link className="avatar" to="/profile" aria-label={t('nav.profile')}>

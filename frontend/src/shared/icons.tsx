@@ -78,12 +78,3 @@ export const ChevronIcon = (p: Props) => (
 )
 
 /** The brand mark: an arched doorway with a sun (docs/design/prototypes/Main.dc.html). */
-export function Mark({ size = 30 }: Props) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path d="M6 46V22a18 18 0 0 1 36 0v24z" fill="var(--accent-text)" />
-      <path d="M15 46V24a9 9 0 0 1 18 0v22z" fill="var(--surface)" />
-      <circle cx="24" cy="31" r="4.5" fill="var(--saffron)" />
-    </svg>
-  )
-}

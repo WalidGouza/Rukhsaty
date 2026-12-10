@@ -20,6 +20,13 @@ test('login page shows a French email and password form', () => {
   expect(html).toContain('type="password"')
 })
 
+test('invitation, reset and forgotten-password pages open without signing in', () => {
+  expect(renderAt('/invitation#token')).toContain('Choisissez un mot de passe')
+  expect(renderAt('/reset-password#token')).toContain('Nouveau mot de passe')
+  expect(renderAt('/forgot-password')).toContain('Recevoir un lien')
+  expect(renderAt('/login')).toContain('/forgot-password')
+})
+
 test('profile card shows name, email, department, manager and roles', () => {
   const html = renderToString(
     <ProfileCard

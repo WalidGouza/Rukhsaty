@@ -23,7 +23,8 @@ cd frontend && npm ci && cd ..
 **Each time**, in three terminals:
 
 ```bash
-# 1. PostgreSQL (localhost:5433) and Supabase Auth (localhost:9999)
+# 1. PostgreSQL (localhost:5433), Supabase Auth (localhost:9999) and Mailpit, the test inbox
+#    for invitation and reset emails (http://localhost:8025)
 docker compose up
 
 # 2. API on http://localhost:8000 (docs: /docs, health: /health), reloads on save

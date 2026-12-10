@@ -1,78 +1,12 @@
 """RUK-25: HR manages departments and employee records."""
 
-from datetime import date
-
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.audit.models import AuditLog
 from app.modules.auth.models import User
-from app.modules.employees.models import Department, Employee, RoleAssignment
-from app.modules.organizations.models import Organization
-from tests.api.conftest import PASSWORD, login
-
-
-@pytest.fixture
-def org(engine, provider):
-    """Rachid manages Fatima, who manages Mehdi. Old is deactivated. Karim is HR, Nadia admin,
-    Omar manager. Other Co. has its own HR user and an employee."""
-    ids = {}
-    with Session(engine) as s, s.begin():
-
-        def person(o, first, *, login=None, roles=(), dept=None, manager=None, status="active"):
-            user = None
-            if login:
-                email = f"{login}@atlas.example"
-                user = User(
-                    organization_id=o.id,
-                    email=email,
-                    status="active",
-                    auth_user_id=provider.add_user(email, PASSWORD),
-                )
-                s.add(user)
-                s.flush()
-                s.add_all(
-                    RoleAssignment(organization_id=o.id, user_id=user.id, role=r)
-                    for r in ("employee", *roles)
-                )
-            emp = Employee(
-                organization_id=o.id,
-                user_id=user.id if user else None,
-                first_name=first,
-                last_name="Test",
-                department_id=ids[dept] if dept else None,
-                manager_id=ids[manager] if manager else None,
-                hire_date=date(2020, 1, 1),
-                status=status,
-            )
-            s.add(emp)
-            s.flush()
-            ids[first] = emp.id
-
-        atlas, other = Organization(name="Atlas"), Organization(name="Other Co")
-        s.add_all([atlas, other])
-        s.flush()
-        for o, name in ((atlas, "Opérations"), (atlas, "Vide"), (other, "Secret")):
-            d = Department(organization_id=o.id, name=name)
-            s.add(d)
-            s.flush()
-            ids[name] = d.id
-
-        person(atlas, "Rachid", login="manager", roles=("manager",), dept="Opérations")
-        person(atlas, "Fatima", login="employee", dept="Opérations", manager="Rachid")
-        person(atlas, "Mehdi", dept="Opérations", manager="Fatima")
-        person(atlas, "Old", dept="Vide", status="deactivated")
-        person(atlas, "Karim", login="hr", roles=("hr",))
-        person(atlas, "Nadia", login="admin", roles=("admin",))
-        person(atlas, "Omar", login="finance", roles=("finance",))
-        person(other, "Outsider", login="outsider", roles=("hr",), dept="Secret")
-    return ids
-
-
-def as_(client, who):
-    assert login(client, email=f"{who}@atlas.example").status_code == 204
-    return client
+from app.modules.employees.models import RoleAssignment
+from tests.api.conftest import as_, audit_entries
 
 
 def body(**over):
@@ -85,11 +19,6 @@ def body(**over):
         "hire_date": "2026-01-05",
         **over,
     }
-
-
-def audit_entries(engine, action):
-    with Session(engine) as s:
-        return list(s.scalars(select(AuditLog).where(AuditLog.action == action)))
 
 
 # --- AC1: departments ---
