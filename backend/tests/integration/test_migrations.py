@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from tests.conftest import run_alembic
 
@@ -37,6 +37,40 @@ def test_upgrade_from_empty_and_downgrade_back_to_empty(test_database_url):
     assert _tables(test_database_url) == set()
 
     # Leave the schema in place for the other integration tests
+    run_alembic(test_database_url, "upgrade", "head")
+
+
+def test_holidays_saved_before_the_calendar_become_its_defaults(test_database_url):
+    run_alembic(test_database_url, "downgrade", "base")
+    run_alembic(test_database_url, "upgrade", "eaccdf8afefc")
+    engine = create_engine(test_database_url)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO organization (id, name) VALUES (gen_random_uuid(), 'Test')"))
+        for day, name in (
+            ("2027-07-30", "Fête du Trône"),
+            ("2027-03-10", "Aïd al-Fitr (date estimée, à vérifier)"),
+            ("2027-03-11", "Aïd al-Fitr (date estimée, à vérifier)"),
+            ("2027-12-25", "Noël"),
+        ):
+            c.execute(
+                text(
+                    "INSERT INTO public_holiday (id, organization_id, date, name)"
+                    " SELECT gen_random_uuid(), id, :day, :name FROM organization"
+                ),
+                {"day": day, "name": name},
+            )
+    run_alembic(test_database_url, "upgrade", "head")
+    with engine.connect() as c:
+        rows = c.execute(
+            text("SELECT name, days, series, estimated FROM public_holiday ORDER BY date")
+        ).all()
+    engine.dispose()
+    assert rows == [
+        ("Aïd al-Fitr", 2, "eid_al_fitr", True),
+        ("Fête du Trône", 1, "throne_day", False),
+        ("Noël", 1, None, False),
+    ]
+    run_alembic(test_database_url, "downgrade", "base")  # leaves no data behind
     run_alembic(test_database_url, "upgrade", "head")
 
 

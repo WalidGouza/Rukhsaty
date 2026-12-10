@@ -11,13 +11,14 @@ import {
   HomeIcon,
   LogOutIcon,
   PlusIcon,
+  SlidersIcon,
   UserIcon,
   UsersIcon,
 } from '../shared/icons.tsx'
 import { Logo } from '../shared/logo.tsx'
 import { initials, type Session } from './session.ts'
 
-type Item = { to: string; label: string; icon: ReactNode; badge?: number }
+type Item = { to: string; label: string; icon: ReactNode; badge?: number; sidebarOnly?: boolean }
 
 /** Signed-in pages: loads the profile once, shows the navigation and hosts the request sheet. */
 export default function Layout() {
@@ -68,7 +69,11 @@ export default function Layout() {
     { to: '/leave', label: t('nav.leave'), icon: <CalendarIcon /> },
     ...(approver ? [{ to: '/approvals', label: t('nav.approvals'), icon: <CheckIcon />, badge: waiting }] : []),
     ...(roles.includes('hr') || roles.includes('admin')
-      ? [{ to: '/people', label: t('nav.people'), icon: <UsersIcon /> }]
+      ? [
+          { to: '/people', label: t('nav.people'), icon: <UsersIcon /> },
+          // The phone tab bar is full: there, the profile page links to it
+          { to: '/settings', label: t('nav.settings'), icon: <SlidersIcon />, sidebarOnly: true },
+        ]
       : []),
     { to: '/profile', label: t('nav.profile'), icon: <UserIcon /> },
   ]
@@ -141,7 +146,7 @@ export default function Layout() {
       </main>
 
       <nav className="tabbar" aria-label={t('nav.label')}>
-        {items.map((item) => (
+        {items.filter((item) => !item.sidebarOnly).map((item) => (
           <NavLink key={item.to} to={item.to}>
             {item.icon}
             {item.label}

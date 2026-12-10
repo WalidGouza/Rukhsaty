@@ -22,7 +22,8 @@ from app.modules.employees import service as employees
 from app.modules.employees.models import Department, Employee, RoleAssignment
 from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
 from app.modules.leave.service import count_working_days
-from app.modules.organizations.models import Organization, PublicHoliday
+from app.modules.organizations import service as organizations
+from app.modules.organizations.models import Organization
 
 ORGANIZATION_NAME = "Atlas Demo SARL"
 EMAIL_DOMAIN = "atlas-demo.example"
@@ -137,48 +138,6 @@ LEAVE_TYPES = [
 ANNUAL = "Congé annuel"
 OPENING_DAYS = Decimal(18)  # 1.5 days x 12 months, until monthly accrual exists (RUK-32)
 
-_ESTIMATED = " (date estimée, à vérifier)"  # Islamic holidays follow the lunar calendar (Q10)
-_FIXED = [
-    ("01-01", "Nouvel an"),
-    ("01-11", "Manifeste de l'indépendance"),
-    ("01-14", "Nouvel an amazigh"),
-    ("05-01", "Fête du travail"),
-    ("07-30", "Fête du Trône"),
-    ("08-14", "Allégeance Oued Eddahab"),
-    ("08-20", "Révolution du Roi et du peuple"),
-    ("08-21", "Fête de la jeunesse"),
-    ("10-31", "Fête de l'unité"),
-    ("11-06", "Marche verte"),
-    ("11-18", "Fête de l'indépendance"),
-]
-_ISLAMIC = {
-    2026: [
-        ("03-20", "Aïd al-Fitr"),
-        ("03-21", "Aïd al-Fitr"),
-        ("05-27", "Aïd al-Adha"),
-        ("05-28", "Aïd al-Adha"),
-        ("06-16", "1er Moharram"),
-        ("08-25", "Aïd al-Mawlid"),
-        ("08-26", "Aïd al-Mawlid"),
-    ],
-    2027: [
-        ("03-10", "Aïd al-Fitr"),
-        ("03-11", "Aïd al-Fitr"),
-        ("05-17", "Aïd al-Adha"),
-        ("05-18", "Aïd al-Adha"),
-        ("06-06", "1er Moharram"),
-        ("08-15", "Aïd al-Mawlid"),
-        ("08-16", "Aïd al-Mawlid"),
-    ],
-}
-HOLIDAYS = [
-    (date.fromisoformat(f"{year}-{day}"), name) for year in (2026, 2027) for day, name in _FIXED
-] + [
-    (date.fromisoformat(f"{year}-{day}"), name + _ESTIMATED)
-    for year, days in _ISLAMIC.items()
-    for day, name in days
-]
-
 # Demo requests: (first name, weeks after next Monday, length in days, status)
 DEMO_REQUESTS = [
     ("Fatima Zahra", 1, 5, "SUBMITTED"),
@@ -196,9 +155,6 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
         return False
 
     org.settings = {**org.settings, "weekly_rest_days": [6, 7]}
-    session.add_all(
-        PublicHoliday(organization_id=org.id, holiday_date=day, name=name) for day, name in HOLIDAYS
-    )
     types = {}
     for name, uses_balance, accrual, halves, document, fixed, backdating in LEAVE_TYPES:
         types[name] = LeaveType(
@@ -231,7 +187,6 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
 
     today = today or date.today()
     next_monday = today + timedelta(days=7 - today.weekday())
-    holidays = {day for day, _ in HOLIDAYS}
     by_name = {e.first_name: e for e in staff}
     for first_name, weeks, length, status in DEMO_REQUESTS:
         employee = by_name[first_name]
@@ -250,7 +205,7 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
                 start_half=False,
                 end_half=False,
                 rest_days=frozenset({6, 7}),
-                holidays=holidays,
+                holidays=organizations.holiday_dates(session, org.id, start, end),
             ),
             status=status,
             approver_employee_id=approver.id if approver else None,

@@ -25,7 +25,7 @@ described here once this document is finalized.
 
 ## Leave (v1)
 - **weekly rest days**: `organization.settings.weekly_rest_days`, ISO weekdays (default Saturday and Sunday)
-- **public_holiday**: organization, date, name
+- **public_holiday**: organization, date, name, days (consecutive days off, 0 = not observed), series (the same holiday across years; empty = once only), estimated (religious date not confirmed yet). Moroccan defaults are filled in year by year from `organizations/holidays.py`
 - **leave_type**: organization, name, uses_balance, accrual_days_per_month, carry_over_limit, half_days_allowed, requires_document, fixed_days_per_event, backdating_limit_days, archived (types are archived, never deleted)
 - **leave_balance_entry** (ledger): employee, leave type, period (calendar year until Q2 is answered), kind (opening/accrual/adjustment/carry_over/expiry), days, reason, created_by
 - **leave_request**: employee, leave type, start date, end date, half-day flags (start_half = starts in the afternoon, end_half = ends at noon), working days (to the half day, fixed at submission), status, reason, approver (fixed at submission, BR-GEN-07; empty means HR), decided_by, decided_at, decision comment

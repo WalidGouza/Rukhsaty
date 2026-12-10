@@ -66,6 +66,13 @@ export const WarningIcon = (p: Props) => (
     <path d="M12 10v4.5M12 17.5v.01" />
   </Icon>
 )
+export const SlidersIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 8h8M18 8h2M4 16h2M12 16h8" />
+    <circle cx="15" cy="8" r="3" />
+    <circle cx="9" cy="16" r="3" />
+  </Icon>
+)
 export const LogOutIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10" />

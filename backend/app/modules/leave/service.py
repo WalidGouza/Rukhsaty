@@ -168,15 +168,18 @@ def _working_days(session: Session, org_id: uuid.UUID, leave_type: LeaveType, bo
     """BR-LEAVE-01, -02 and -10 for a request's dates, with the organization's current settings."""
     if (body.start_half or body.end_half) and not leave_type.half_days_allowed:
         raise HalfDayNotAllowed
+    # Before reading the holidays: each year asked for is filled in
+    if not 2000 <= body.start_date.year <= body.end_date.year <= 2100:
+        raise InvalidDates
+    if not timedelta(0) <= body.end_date - body.start_date <= MAX_REQUEST_SPAN:
+        raise InvalidDates
     days = count_working_days(
         body.start_date,
         body.end_date,
         start_half=body.start_half,
         end_half=body.end_half,
         rest_days=organizations.rest_days(session, org_id),
-        holidays=organizations.holiday_dates(session, org_id, body.start_date, body.end_date)
-        if body.end_date >= body.start_date
-        else set(),
+        holidays=organizations.holiday_dates(session, org_id, body.start_date, body.end_date),
     )
     if days <= 0:
         raise NoWorkingDays

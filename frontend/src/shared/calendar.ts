@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
-import { isoDate } from './dates.ts'
+import { addDays, isoDate } from './dates.ts'
 
 /** Every calendar day from start to end (YYYY-MM-DD), both included. */
 export function eachDay(start: string, end: string, max = 400): string[] {
@@ -30,6 +30,19 @@ export function dayName(iso: string): string {
 let restDays: Promise<number[]> | null = null
 const holidays = new Map<number, Promise<string[]>>()
 
+/** After HR changes them, so the next screen loads them again. */
+export function forgetCalendar() {
+  restDays = null
+  holidays.clear()
+}
+
+type Holiday = { date: string; days: number }
+
+/** Every day off of a list of holidays, however many days each one lasts. */
+export function daysOff(list: Holiday[]): string[] {
+  return list.flatMap((h) => Array.from({ length: h.days }, (_, i) => addDays(h.date, i)))
+}
+
 /** Tells whether a day is a weekly rest day or a public holiday of the organization. */
 export function useRestDays(start: string, end: string): (iso: string) => boolean {
   const [state, setState] = useState<{ rest: number[]; off: Set<string> }>({ rest: [6, 7], off: new Set() })
@@ -47,8 +60,8 @@ export function useRestDays(start: string, end: string): (iso: string) => boolea
       if (!holidays.has(year))
         holidays.set(
           year,
-          api<{ date: string }[]>(`/organization/holidays?year=${year}`).then(
-            (list) => list.map((h) => h.date),
+          api<Holiday[]>(`/organization/holidays?year=${year}`).then(
+            daysOff,
             () => [],
           ),
         )

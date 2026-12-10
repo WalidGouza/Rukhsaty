@@ -178,7 +178,8 @@ def test_holidays_can_be_edited_and_removed_by_hr_only(client, world):
     )
     assert changed.json()["date"] == d(3)
     assert client.delete(f"/organization/holidays/{holiday['id']}").status_code == 204
-    assert client.get("/organization/holidays", params={"year": YEAR}).json() == []
+    left = client.get("/organization/holidays", params={"year": YEAR}).json()
+    assert holiday["id"] not in [h["id"] for h in left]
 
 
 def test_changed_holidays_do_not_recalculate_submitted_requests(client, world):

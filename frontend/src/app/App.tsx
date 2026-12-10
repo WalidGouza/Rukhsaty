@@ -7,6 +7,7 @@ import PeoplePage from '../features/employees/PeoplePage.tsx'
 import ProfilePage from '../features/employees/ProfilePage.tsx'
 import ApprovalsPage from '../features/leave/ApprovalsPage.tsx'
 import LeavePage from '../features/leave/LeavePage.tsx'
+import SettingsPage from '../features/settings/SettingsPage.tsx'
 import Layout from './Layout.tsx'
 
 // Signed-in pages live under Layout, which sends the user to /login when the API answers 401
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/leave" element={<LeavePage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/people" element={<PeoplePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/home" replace />} />
