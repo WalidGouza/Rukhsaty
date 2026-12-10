@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class LeaveTypeIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     name: str = Field(min_length=1, max_length=80)
     uses_balance: bool
     accrual_days_per_month: Decimal | None = Field(default=None, ge=0, le=31, decimal_places=2)
@@ -30,6 +32,7 @@ class LeaveType(BaseModel):
     fixed_days_per_event: float | None
     backdating_limit_days: int
     archived: bool
+    to_verify: bool
 
 
 class RequestIn(BaseModel):

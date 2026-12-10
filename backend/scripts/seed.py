@@ -20,6 +20,8 @@ from app.modules.auth.models import User
 from app.modules.auth.provider import EmailAlreadyRegistered, SupabaseAuth
 from app.modules.employees import service as employees
 from app.modules.employees.models import Department, Employee, RoleAssignment
+from app.modules.leave import service as leave
+from app.modules.leave.default_types import ANNUAL
 from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
 from app.modules.leave.service import count_working_days
 from app.modules.organizations import service as organizations
@@ -127,15 +129,6 @@ def seed(session: Session) -> bool:
     return True
 
 
-# Default leave types. Placeholder values to verify (open questions Q1-Q4, Q7): HR edits them.
-LEAVE_TYPES = [
-    # name, uses balance, accrual days/month, half days, requires document, fixed days, backdating
-    ("Congé annuel", True, Decimal("1.5"), True, False, None, 0),
-    ("Congé maladie", False, None, True, True, None, 3),
-    ("Congé sans solde", False, None, True, False, None, 0),
-    ("Congé exceptionnel", False, None, False, False, Decimal(4), 0),
-]
-ANNUAL = "Congé annuel"
 OPENING_DAYS = Decimal(18)  # 1.5 days x 12 months, until monthly accrual exists (RUK-32)
 
 # Demo requests: (first name, weeks after next Monday, length in days, status)
@@ -155,20 +148,7 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
         return False
 
     org.settings = {**org.settings, "weekly_rest_days": [6, 7]}
-    types = {}
-    for name, uses_balance, accrual, halves, document, fixed, backdating in LEAVE_TYPES:
-        types[name] = LeaveType(
-            organization_id=org.id,
-            name=name,
-            uses_balance=uses_balance,
-            accrual_days_per_month=accrual,
-            half_days_allowed=halves,
-            requires_document=document,
-            fixed_days_per_event=fixed,
-            backdating_limit_days=backdating,
-        )
-    session.add_all(types.values())
-    session.flush()
+    types = leave.add_default_types(session, org.id)
 
     staff = session.scalars(select(Employee).where(Employee.organization_id == org.id)).all()
     session.add_all(

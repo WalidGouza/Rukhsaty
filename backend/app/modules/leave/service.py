@@ -17,6 +17,7 @@ from app.modules.employees import service as employees
 from app.modules.employees.models import Employee
 from app.modules.employees.service import Actor
 from app.modules.leave import repository
+from app.modules.leave.default_types import DEFAULT_TYPES
 from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
 from app.modules.leave.repository import HOLDING_STATUSES
 from app.modules.leave.schemas import (
@@ -58,6 +59,11 @@ class LeaveTypeExists(DomainError):
 class LeaveTypeArchived(DomainError):
     status_code = 422
     code = "leave_type_archived"
+
+
+class LeaveTypeInUse(DomainError):
+    status_code = 409
+    code = "leave_type_in_use"
 
 
 class LeaveTypeHasNoBalance(DomainError):
@@ -196,7 +202,8 @@ def list_types(session: Session, current_user: CurrentUser, include_archived=Fal
 
 
 def _type_snapshot(leave_type: LeaveType) -> dict:
-    return {field: getattr(leave_type, field) for field in LeaveTypeIn.model_fields}
+    fields = (*LeaveTypeIn.model_fields, "to_verify")
+    return {field: getattr(leave_type, field) for field in fields}
 
 
 def _get_type(session: Session, org_id: uuid.UUID, type_id: uuid.UUID) -> LeaveType:
@@ -210,6 +217,17 @@ def _check_name_free(session, org_id, name, type_id=None) -> None:
     existing = repository.get_type_by_name(session, org_id, name)
     if existing and existing.id != type_id:
         raise LeaveTypeExists
+
+
+def add_default_types(session: Session, org_id: uuid.UUID) -> dict[str, LeaveType]:
+    """The types a new organization starts with, by name. Part of the caller's transaction."""
+    types = {
+        fields["name"]: LeaveType(organization_id=org_id, to_verify=True, **fields)
+        for fields in DEFAULT_TYPES
+    }
+    session.add_all(types.values())
+    session.flush()
+    return types
 
 
 def create_type(session: Session, current_user: CurrentUser, body: LeaveTypeIn) -> LeaveType:
@@ -229,12 +247,25 @@ def update_type(
 ) -> LeaveType:
     employees.get_actor(session, current_user).require_any(*SETTINGS_ROLES)
     org_id = current_user.organization_id
-    leave_type = _get_type(session, org_id, type_id)
+    leave_type = _usable_type(session, org_id, type_id)
     _check_name_free(session, org_id, body.name, leave_type.id)
+    # Switching it would hide people's balances, or limit requests already made
+    if body.uses_balance != leave_type.uses_balance and repository.is_type_used(
+        session, org_id, type_id
+    ):
+        raise LeaveTypeInUse
     old = _type_snapshot(leave_type)
     for field, value in body.model_dump().items():
         setattr(leave_type, field, value)
-    _audit(session, current_user, "leave_type.changed", leave_type, old=old, new=body.model_dump())
+    leave_type.to_verify = False
+    _audit(
+        session,
+        current_user,
+        "leave_type.changed",
+        leave_type,
+        old=old,
+        new=_type_snapshot(leave_type),
+    )
     session.commit()
     return leave_type
 

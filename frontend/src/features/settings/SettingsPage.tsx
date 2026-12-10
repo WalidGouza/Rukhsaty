@@ -6,9 +6,10 @@ import { today } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n.ts'
 import HolidayForm from './HolidayForm.tsx'
 import HolidayRow from './HolidayRow.tsx'
+import LeaveTypesCard from './LeaveTypesCard.tsx'
 import { WEEK, type Holiday } from './holidays.ts'
 
-/** HR and Admin: weekly rest days and public holidays (RUK-28). The API enforces every rule. */
+/** HR and Admin: leave types (RUK-29), weekly rest days and public holidays (RUK-28). The API enforces every rule. */
 export default function SettingsPage() {
   return (
     <>
@@ -18,6 +19,7 @@ export default function SettingsPage() {
           <span className="sub">{t('settings.note')}</span>
         </div>
       </header>
+      <LeaveTypesCard />
       <RestDaysCard />
       <HolidaysCard />
     </>

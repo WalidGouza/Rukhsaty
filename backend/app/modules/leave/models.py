@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +37,8 @@ class LeaveType(OrganizationScoped, Base):
     fixed_days_per_event: Mapped[Decimal | None] = mapped_column(Days)
     backdating_limit_days: Mapped[int] = mapped_column(SmallInteger, default=0)
     archived: Mapped[bool] = mapped_column(default=False)
+    # A default type whose placeholder values HR has not confirmed yet
+    to_verify: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     __table_args__ = (UniqueConstraint("organization_id", "name"),)
 

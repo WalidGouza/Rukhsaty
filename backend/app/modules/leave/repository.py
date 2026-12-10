@@ -41,6 +41,18 @@ def get_type_by_name(session: Session, organization_id: uuid.UUID, name: str) ->
     )
 
 
+def is_type_used(session: Session, organization_id: uuid.UUID, type_id: uuid.UUID) -> bool:
+    """Whether the type has any request or balance entry."""
+    return any(
+        session.scalar(
+            select(model.id)
+            .where(model.organization_id == organization_id, model.leave_type_id == type_id)
+            .limit(1)
+        )
+        for model in (LeaveRequest, LeaveBalanceEntry)
+    )
+
+
 def list_entries(
     session: Session,
     organization_id: uuid.UUID,
