@@ -45,6 +45,8 @@ the API allows. Follow the structure of the first finished module (`leave`) when
 - Run the frontend (:5173, proxies `/api` to the API): `cd frontend && npm run dev`
 - Apply migrations: `cd backend && uv run --env-file ../.env alembic upgrade head`
 - Seed demo data and logins: `cd backend && uv run --env-file ../.env python -m scripts.seed`
+- Monthly leave accrual, to schedule on the 1st of each month (last month; safe to run again):
+  `cd backend && uv run --env-file ../.env python -m scripts.accrue`
 - Backend tests: `cd backend && uv run --env-file ../.env pytest -q`
 - Backend lint/format: `cd backend && uv run ruff check . && uv run ruff format --check .`
 - Add a backend dependency: `cd backend && uv add <package>` (`--dev` for dev-only)

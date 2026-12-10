@@ -129,7 +129,7 @@ def seed(session: Session) -> bool:
     return True
 
 
-OPENING_DAYS = Decimal(18)  # 1.5 days x 12 months, until monthly accrual exists (RUK-32)
+OPENING_DAYS = Decimal(18)
 
 # Demo requests: (first name, weeks after next Monday, length in days, status)
 DEMO_REQUESTS = [
@@ -156,13 +156,12 @@ def seed_leave(session: Session, today: date | None = None) -> bool:
             organization_id=org.id,
             employee_id=employee.id,
             leave_type_id=types[ANNUAL].id,
-            period=year,
+            period=2026,
             kind="opening",
             days=OPENING_DAYS,
             reason="Solde d'ouverture (démo)",
         )
         for employee in staff
-        for year in (2026, 2027)
     )
 
     today = today or date.today()

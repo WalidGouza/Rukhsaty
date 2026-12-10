@@ -2,6 +2,7 @@ import { days, t } from '../../shared/i18n.ts'
 import type { LeaveType } from '../leave/types.ts'
 
 export type LeaveTypeRecord = LeaveType & {
+  is_annual: boolean
   accrual_days_per_month: number | null
   carry_over_limit: number | null
   backdating_limit_days: number
@@ -13,6 +14,7 @@ export type LeaveTypeRecord = LeaveType & {
 export function rules(type: LeaveTypeRecord): string {
   return [
     t(type.uses_balance ? 'type.withBalance' : 'sheet.noBalance'),
+    type.is_annual && t('type.annualShort'),
     type.uses_balance && type.accrual_days_per_month && `${days(type.accrual_days_per_month)} ${t('type.perMonth')}`,
     type.uses_balance &&
       type.carry_over_limit != null &&

@@ -1,8 +1,9 @@
 import uuid
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, cast, extract, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
@@ -10,10 +11,10 @@ from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
 HOLDING_STATUSES = ("SUBMITTED", "APPROVED")  # requests that hold days (BR-LEAVE-03/05)
 
 
-def lock_employee(session: Session, employee_id: uuid.UUID) -> None:
-    """Serializes balance checks for one employee until the transaction ends, so two
-    submissions at once can't both spend the same days."""
-    session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(employee_id), 0))))
+def lock(session: Session, key: uuid.UUID) -> None:
+    """Serializes work on one employee's balance, or one organization's accrual, until the
+    transaction ends, so two submissions at once can't both spend the same days."""
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(key), 0))))
 
 
 def list_types(
@@ -53,46 +54,67 @@ def is_type_used(session: Session, organization_id: uuid.UUID, type_id: uuid.UUI
     )
 
 
+def get_annual_type(session: Session, organization_id: uuid.UUID) -> LeaveType | None:
+    return session.scalar(
+        select(LeaveType).where(
+            LeaveType.organization_id == organization_id,
+            LeaveType.is_annual,
+            LeaveType.archived.is_(False),
+        )
+    )
+
+
 def list_entries(
     session: Session,
     organization_id: uuid.UUID,
-    employee_id: uuid.UUID,
-    type_id: uuid.UUID,
-    period: int,
+    *,
+    employee_id: uuid.UUID | None = None,
+    type_id: uuid.UUID | None = None,
+    accrual_month: date | None = None,
 ) -> list[LeaveBalanceEntry]:
-    return list(
-        session.scalars(
-            select(LeaveBalanceEntry)
-            .where(
-                LeaveBalanceEntry.organization_id == organization_id,
-                LeaveBalanceEntry.employee_id == employee_id,
-                LeaveBalanceEntry.leave_type_id == type_id,
-                LeaveBalanceEntry.period == period,
-            )
-            .order_by(LeaveBalanceEntry.created_at, LeaveBalanceEntry.id)
-        )
-    )
+    query = select(LeaveBalanceEntry).where(LeaveBalanceEntry.organization_id == organization_id)
+    if employee_id is not None:
+        query = query.where(LeaveBalanceEntry.employee_id == employee_id)
+    if type_id is not None:
+        query = query.where(LeaveBalanceEntry.leave_type_id == type_id)
+    if accrual_month is not None:
+        query = query.where(LeaveBalanceEntry.accrual_month == accrual_month)
+    return list(session.scalars(query.order_by(LeaveBalanceEntry.created_at, LeaveBalanceEntry.id)))
 
 
-def sum_request_days(
+@dataclass(frozen=True)
+class HeldDays:
+    employee_id: uuid.UUID
+    leave_type_id: uuid.UUID
+    year: int
+    status: str
+    days: Decimal
+
+
+def list_held_days(
     session: Session,
     organization_id: uuid.UUID,
-    employee_id: uuid.UUID,
-    type_id: uuid.UUID,
-    year: int,
-    status: str,
-) -> Decimal:
+    *,
+    employee_id: uuid.UUID | None = None,
+    type_id: uuid.UUID | None = None,
+) -> list[HeldDays]:
+    """Days held by submitted and approved requests, by employee, type, year and status."""
     # shortcut: a request counts in the year it starts; split across years if HR asks for it
-    total = session.scalar(
-        select(func.coalesce(func.sum(LeaveRequest.working_days), 0)).where(
+    year = cast(extract("year", LeaveRequest.start_date), Integer)
+    keys = (LeaveRequest.employee_id, LeaveRequest.leave_type_id, year, LeaveRequest.status)
+    query = (
+        select(*keys, func.sum(LeaveRequest.working_days))
+        .where(
             LeaveRequest.organization_id == organization_id,
-            LeaveRequest.employee_id == employee_id,
-            LeaveRequest.leave_type_id == type_id,
-            LeaveRequest.status == status,
-            LeaveRequest.start_date.between(date(year, 1, 1), date(year, 12, 31)),
+            LeaveRequest.status.in_(HOLDING_STATUSES),
         )
+        .group_by(*keys)
     )
-    return Decimal(total)
+    if employee_id is not None:
+        query = query.where(LeaveRequest.employee_id == employee_id)
+    if type_id is not None:
+        query = query.where(LeaveRequest.leave_type_id == type_id)
+    return [HeldDays(*row) for row in session.execute(query)]
 
 
 def get_request(

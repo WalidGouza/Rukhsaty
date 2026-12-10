@@ -27,14 +27,17 @@ Status: `draft` = not yet validated · `agreed` = ready to implement.
 | BR-LEAVE-03 | A leave request can't overlap another submitted or approved leave request or mission of the same employee. | agreed |
 | BR-LEAVE-04 | For leave types that use a balance, the requested days can't exceed the available balance. Unpaid leave has no balance. | agreed |
 | BR-LEAVE-05 | Available balance = opening balance + accrued − approved − pending (submitted). Pending days are reserved so the same days can't be requested twice. | agreed |
-| BR-LEAVE-06 | Annual leave accrues monthly *(config: days per month)*. **[to verify: legal default for Morocco]** | agreed |
-| BR-LEAVE-07 | Unused days carry over to the next period up to a limit *(config)*, then expire. **[to verify]** | agreed |
+| BR-LEAVE-06 | Annual leave accrues monthly *(config, default 1.5 days)*. The month of hire counts in full. On each hire anniversary from the 5th, the employee also gets 1.5 days per full 5 years of service. These extra days never take the yearly total (12 × the monthly rate + extra days) above 30. (Labour Code art. 231, 232) | agreed |
+| BR-LEAVE-07 | All unused days carry over to the next year. The app never removes days by itself. It lists for HR the days left from two years earlier or more, and balances above the limit *(config)*. HR decides. (art. 240, 242) **[to verify: can unused days ever be lost]** | agreed |
 | BR-LEAVE-08 | A request can't start in the past, except sick leave, which can be backdated up to N days *(config)*. | agreed |
-| BR-LEAVE-09 | Some leave types need a supporting document *(config per type)*, e.g. a medical certificate for sick leave. | agreed |
-| BR-LEAVE-10 | Exceptional leave types have a fixed number of days per event *(config per type)*, e.g. marriage or birth. **[to verify]** | agreed |
+| BR-LEAVE-09 | Some leave types need a supporting document *(config per type)*, e.g. a medical certificate for sick leave. The type can require it only when the leave is longer than N days *(config, default 4 for sick leave)*. (art. 271) | agreed |
+| BR-LEAVE-10 | Each family event is its own leave type with a fixed number of days per event *(config per type)*, e.g. marriage: 4, birth: 3. (art. 269, 274) **[to verify: calendar or working days]** | agreed |
 | BR-LEAVE-11 | The employee can cancel a submitted request at any time, and an approved request only before it starts. The days go back to the balance. | agreed |
 | BR-LEAVE-12 | When too many people of the same department are absent on the same day *(config threshold)*, the approver sees a coverage warning. It is a warning, not a block. | agreed |
 | BR-LEAVE-13 | HR can adjust a balance manually, with a mandatory reason. The adjustment is audited. | agreed |
+| BR-LEAVE-14 | Days of sickness during annual leave are not annual leave. HR gives them back with a manual adjustment (BR-LEAVE-13). (art. 235) | agreed |
+| BR-LEAVE-15 | HR can print the list of annual leave departures and the annual leave register at any time. Cancelled leave stays in the register, marked as cancelled. (art. 245, 246) **[to verify: accepted format]** | agreed |
+| BR-LEAVE-16 | A leave type can require a minimum length of service at the start of the leave *(config, default 6 months for annual leave, none for other types)*. (art. 231) | agreed |
 
 ## Missions (business travel)
 | ID | Rule | Status |

@@ -4,6 +4,7 @@ import { api } from '../../shared/api.ts'
 import { forgetCalendar } from '../../shared/calendar.ts'
 import { today } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n.ts'
+import BalancesCard from './BalancesCard.tsx'
 import HolidayForm from './HolidayForm.tsx'
 import HolidayRow from './HolidayRow.tsx'
 import LeaveTypesCard from './LeaveTypesCard.tsx'
@@ -11,6 +12,7 @@ import { WEEK, type Holiday } from './holidays.ts'
 
 /** HR and Admin: leave types (RUK-29), weekly rest days and public holidays (RUK-28). The API enforces every rule. */
 export default function SettingsPage() {
+  const { profile } = useSession()
   return (
     <>
       <header className="page-head">
@@ -20,6 +22,7 @@ export default function SettingsPage() {
         </div>
       </header>
       <LeaveTypesCard />
+      {profile.roles.includes('hr') && <BalancesCard />}
       <RestDaysCard />
       <HolidaysCard />
     </>

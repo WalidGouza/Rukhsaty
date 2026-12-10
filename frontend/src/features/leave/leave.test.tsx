@@ -29,6 +29,8 @@ const balance = (over: Partial<Balance>): Balance => ({
   leave_type_id: 't1',
   leave_type: 'Congé annuel',
   uses_balance: true,
+  carried_over: 0,
+  reserved_later: 0,
   opening: 18,
   accrued: 0,
   adjustments: 0,

@@ -99,7 +99,7 @@ def test_seed_leave_creates_types_holidays_balances_and_requests(db_session):
     names = set(db_session.scalars(select(LeaveType.name)).all())
     assert {"Congé annuel", "Congé maladie", "Congé sans solde", "Congé exceptionnel"} <= names
     assert _count(db_session, PublicHoliday) >= 15  # filled in by the app, year by year
-    assert _count(db_session, LeaveBalanceEntry) == 2 * _count(db_session, Employee)
+    assert _count(db_session, LeaveBalanceEntry) == _count(db_session, Employee)
     statuses = sorted(db_session.scalars(select(LeaveRequest.status)).all())
     assert statuses == ["APPROVED", "APPROVED", "SUBMITTED", "SUBMITTED"]
     # Every demo request counts working days only (BR-LEAVE-01): 5 days from a Monday

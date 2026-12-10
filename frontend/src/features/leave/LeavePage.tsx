@@ -125,6 +125,8 @@ export function Balances({ balances }: { balances: Balance[] }) {
             <details>
               <summary>{t('leave.entries')}</summary>
               <dl className="figures">
+                <dt>{t('leave.carriedOver')}</dt>
+                <dd>{days(b.carried_over)}</dd>
                 <dt>{t('leave.opening')}</dt>
                 <dd>{days(b.opening)}</dd>
                 <dt>{t('leave.accrued')}</dt>
@@ -135,6 +137,12 @@ export function Balances({ balances }: { balances: Balance[] }) {
                 <dd>− {days(b.approved)}</dd>
                 <dt>{t('leave.pending')}</dt>
                 <dd>− {days(b.pending)}</dd>
+                {b.reserved_later > 0 && (
+                  <>
+                    <dt>{t('leave.reservedLater')}</dt>
+                    <dd>− {days(b.reserved_later)}</dd>
+                  </>
+                )}
               </dl>
               {b.entries.length === 0 ? (
                 <p className="muted small">{t('leave.noEntries')}</p>

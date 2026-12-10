@@ -1096,6 +1096,14 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+.panel .balances .card {
+  padding: 0;
+}
+
+.panel .balances .card::after {
+  content: none;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -1577,6 +1585,10 @@ details > summary {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+.entries .small {
+  flex-basis: 100%;
 }
 
 /* ---------- Profile ---------- */

@@ -290,7 +290,7 @@ export function LeaveFigures({ balances }: { balances: Balance[] }) {
   const main = balances.find((b) => b.uses_balance)
   const others = balances.filter((b) => !b.uses_balance && b.approved + b.pending > 0)
   if (!main && others.length === 0) return <p className="empty">{t('home.noBalance')}</p>
-  const total = main ? main.opening + main.accrued + main.adjustments : 0
+  const total = main ? main.carried_over + main.opening + main.accrued + main.adjustments : 0
   const pct = (n: number) => `${total > 0 ? Math.min(100, (n / total) * 100) : 0}%`
   return (
     <div className="figures-row">

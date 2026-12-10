@@ -22,6 +22,7 @@ export default function LeaveTypeForm({
   const [form, setForm] = useState({
     name: type?.name ?? '',
     uses_balance: type?.uses_balance ?? false,
+    is_annual: type?.is_annual ?? false,
     half_days_allowed: type?.half_days_allowed ?? true,
     requires_document: type?.requires_document ?? false,
     accrual_days_per_month: text(type?.accrual_days_per_month),
@@ -41,6 +42,7 @@ export default function LeaveTypeForm({
         method: type ? 'PUT' : 'POST',
         body: JSON.stringify({
           ...form,
+          is_annual: form.uses_balance && form.is_annual,
           accrual_days_per_month: form.uses_balance ? number(form.accrual_days_per_month) : null,
           carry_over_limit: form.uses_balance ? number(form.carry_over_limit) : null,
           fixed_days_per_event: number(form.fixed_days_per_event),
@@ -54,7 +56,7 @@ export default function LeaveTypeForm({
     }
   }
 
-  const check = (key: 'uses_balance' | 'half_days_allowed' | 'requires_document', label: MessageKey) => (
+  const check = (key: 'uses_balance' | 'is_annual' | 'half_days_allowed' | 'requires_document', label: MessageKey) => (
     <label className="check">
       <input type="checkbox" checked={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.checked })} />
       {t(label)}
@@ -88,10 +90,16 @@ export default function LeaveTypeForm({
       </label>
       {check('uses_balance', 'type.usesBalance')}
       {form.uses_balance && (
-        <div className="row">
-          {amount('accrual_days_per_month', 'type.accrual', 'type.notYet', { min: 0, max: 31, step: 0.01 })}
-          {amount('carry_over_limit', 'type.carryOver', 'type.notYet', { min: 0, max: 366, step: 0.5 })}
-        </div>
+        <>
+          <div>
+            {check('is_annual', 'type.annual')}
+            <p className="sub">{t('type.annualHint')}</p>
+          </div>
+          <div className="row">
+            {amount('accrual_days_per_month', 'type.accrual', 'type.accrualHint', { min: 0, max: 31, step: 0.5 })}
+            {amount('carry_over_limit', 'type.carryOver', 'type.carryOverHint', { min: 0, max: 366, step: 0.5 })}
+          </div>
+        </>
       )}
       {check('half_days_allowed', 'type.halfDays')}
       <div>

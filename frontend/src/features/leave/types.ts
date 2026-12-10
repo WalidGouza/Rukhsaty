@@ -26,11 +26,13 @@ export type Balance = {
   leave_type_id: string
   leave_type: string
   uses_balance: boolean
+  carried_over: number
   opening: number
   accrued: number
   adjustments: number
   approved: number
   pending: number
+  reserved_later: number
   available: number | null
   entries: { kind: string; days: number; reason: string | null; created_at: string }[]
 }

@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
 import { days, formatDate, label, t } from '../../shared/i18n.ts'
+import BalancePanel from '../leave/BalancePanel.tsx'
 import { DecisionCard } from '../leave/DecisionCard.tsx'
 import { datesText } from '../leave/format.ts'
 import type { InboxItem } from '../leave/types.ts'
@@ -24,6 +26,8 @@ export function TeamSection({
 }) {
   const { failure, changed } = useSession()
   const inbox = useView<InboxItem[]>('/leave/approvals')
+
+  const [balancesOf, setBalancesOf] = useState<TeamMember | null>(null)
 
   async function decide(path: string, body: object) {
     try {
@@ -92,12 +96,22 @@ export function TeamSection({
                 </thead>
                 <tbody>
                   {team.members.map((m) => (
-                    <MemberRow key={m.id} member={m} days={range} isRest={isRest} today={today} />
+                    <MemberRow
+                      key={m.id}
+                      member={m}
+                      days={range}
+                      isRest={isRest}
+                      today={today}
+                      onBalances={() => setBalancesOf(m)}
+                    />
                   ))}
                 </tbody>
               </table>
             </div>
           )
+        )}
+        {balancesOf && (
+          <BalancePanel key={balancesOf.id} person={balancesOf} onClose={() => setBalancesOf(null)} />
         )}
       </section>
     </>
@@ -109,11 +123,13 @@ function MemberRow({
   days: range,
   isRest,
   today,
+  onBalances,
 }: {
   member: TeamMember
   days: string[]
   isRest: (iso: string) => boolean
   today: string
+  onBalances: () => void
 }) {
   const now = statusOn(m.periods, today)
   const next = m.periods.find((p) => p.end_date >= today)
@@ -145,7 +161,16 @@ function MemberRow({
           <span className="muted">{t('home.noneSoon')}</span>
         )}
       </td>
-      <td className="end">{annual ? new Intl.NumberFormat('fr-FR').format(annual.available) : '—'}</td>
+      <td className="end">
+        <button
+          className="button button--quiet button--small"
+          type="button"
+          onClick={onBalances}
+          aria-label={`${t('leave.balances')} : ${name}${annual ? `, ${days(annual.available)}` : ''}`}
+        >
+          {annual ? new Intl.NumberFormat('fr-FR').format(annual.available) : t('leave.balances')}
+        </button>
+      </td>
       <td>
         <Strip days={range.slice(0, 14)} periods={m.periods} isRest={isRest} label={describe(name, m.periods)} />
       </td>

@@ -6,12 +6,14 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,7 +21,7 @@ from app.core.database import Base, OrganizationScoped
 
 # Statuses from docs/workflows.md
 REQUEST_STATUSES = ("DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "CANCELLED")
-ENTRY_KINDS = ("opening", "accrual", "adjustment", "carry_over", "expiry")
+ENTRY_KINDS = ("opening", "accrual", "adjustment", "carry_over", "expiry", "seniority")
 
 # Days are counted to the half day
 Days = Numeric(5, 1)
@@ -40,7 +42,18 @@ class LeaveType(OrganizationScoped, Base):
     # A default type whose placeholder values HR has not confirmed yet
     to_verify: Mapped[bool] = mapped_column(default=False, server_default=false())
 
-    __table_args__ = (UniqueConstraint("organization_id", "name"),)
+    # Legal annual leave, whatever its name: the type that gets seniority days (BR-LEAVE-06)
+    is_annual: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "name"),
+        Index(
+            "uq_leave_type_annual",
+            "organization_id",
+            unique=True,
+            postgresql_where=text("is_annual AND NOT archived"),
+        ),
+    )
 
 
 class LeaveBalanceEntry(OrganizationScoped, Base):
@@ -58,11 +71,23 @@ class LeaveBalanceEntry(OrganizationScoped, Base):
     kind: Mapped[str] = mapped_column(String(20))
     days: Mapped[Decimal] = mapped_column(Days)
     reason: Mapped[str | None] = mapped_column(Text)
+    # First day of the month an accrual or seniority entry is for
+    accrual_month: Mapped[date | None]
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("user.id", ondelete="RESTRICT")
     )
 
-    __table_args__ = (CheckConstraint(f"kind IN {ENTRY_KINDS}", name="kind"),)
+    __table_args__ = (
+        CheckConstraint(f"kind IN {ENTRY_KINDS}", name="kind"),
+        # One entry per month: running the accrual again adds nothing
+        UniqueConstraint(
+            "employee_id",
+            "leave_type_id",
+            "kind",
+            "accrual_month",
+            name="uq_leave_balance_entry_month",
+        ),
+    )
 
 
 class LeaveRequest(OrganizationScoped, Base):

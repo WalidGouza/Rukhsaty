@@ -21,12 +21,14 @@ from app.modules.leave.default_types import DEFAULT_TYPES
 from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
 from app.modules.leave.repository import HOLDING_STATUSES
 from app.modules.leave.schemas import (
+    AdjustmentIn,
     ApprovedItem,
     Balance,
     BalanceEntry,
     HistoryEntry,
     InboxItem,
     LeaveTypeIn,
+    OldDays,
     OpeningBalanceIn,
     Request,
     RequestIn,
@@ -69,6 +71,21 @@ class LeaveTypeInUse(DomainError):
 class LeaveTypeHasNoBalance(DomainError):
     status_code = 422
     code = "leave_type_has_no_balance"
+
+
+class AnnualTypeExists(DomainError):
+    status_code = 409
+    code = "annual_type_exists"
+
+
+class MonthNotOver(DomainError):
+    status_code = 422
+    code = "month_not_over"
+
+
+class AccrualRateNotHalfDay(DomainError):
+    status_code = 422
+    code = "accrual_rate_not_half_day"
 
 
 class EmployeeNotFound(DomainError):
@@ -219,6 +236,12 @@ def _check_name_free(session, org_id, name, type_id=None) -> None:
         raise LeaveTypeExists
 
 
+def _check_one_annual_type(session, org_id, body: LeaveTypeIn, type_id=None) -> None:
+    existing = repository.get_annual_type(session, org_id)
+    if body.is_annual and existing and existing.id != type_id:
+        raise AnnualTypeExists
+
+
 def add_default_types(session: Session, org_id: uuid.UUID) -> dict[str, LeaveType]:
     """The types a new organization starts with, by name. Part of the caller's transaction."""
     types = {
@@ -234,6 +257,7 @@ def create_type(session: Session, current_user: CurrentUser, body: LeaveTypeIn) 
     employees.get_actor(session, current_user).require_any(*SETTINGS_ROLES)
     org_id = current_user.organization_id
     _check_name_free(session, org_id, body.name)
+    _check_one_annual_type(session, org_id, body)
     leave_type = LeaveType(organization_id=org_id, **body.model_dump())
     session.add(leave_type)
     session.flush()
@@ -249,6 +273,7 @@ def update_type(
     org_id = current_user.organization_id
     leave_type = _usable_type(session, org_id, type_id)
     _check_name_free(session, org_id, body.name, leave_type.id)
+    _check_one_annual_type(session, org_id, body, leave_type.id)
     # Switching it would hide people's balances, or limit requests already made
     if body.uses_balance != leave_type.uses_balance and repository.is_type_used(
         session, org_id, type_id
@@ -288,38 +313,47 @@ def archive_type(session: Session, current_user: CurrentUser, type_id: uuid.UUID
     return leave_type
 
 
-# --- Balances (RUK-30, RUK-31; BR-LEAVE-05) -----------------------------------------------------
+# --- Balances (RUK-30, -31, -33, -34; BR-LEAVE-05, -07, -13) ------------------------------------
 
 
 def _balance(
     session: Session, org_id: uuid.UUID, employee_id: uuid.UUID, leave_type: LeaveType, year: int
 ) -> Balance:
-    entries = repository.list_entries(session, org_id, employee_id, leave_type.id, year)
+    entries = repository.list_entries(
+        session, org_id, employee_id=employee_id, type_id=leave_type.id
+    )
+    held = repository.list_held_days(
+        session, org_id, employee_id=employee_id, type_id=leave_type.id
+    )
+
+    def left_at_end_of(y: int) -> Decimal:
+        """BR-LEAVE-07: unused days carry over, so the balance never restarts."""
+        earned = sum((e.days for e in entries if e.period <= y), Decimal(0))
+        return earned - sum((h.days for h in held if h.year <= y), Decimal(0))
 
     def total(*kinds: str) -> Decimal:
-        return sum((e.days for e in entries if e.kind in kinds), Decimal(0))
+        return sum((e.days for e in entries if e.period == year and e.kind in kinds), Decimal(0))
 
-    opening = total("opening")
-    accrued = total("accrual")
-    adjustments = total("adjustment", "carry_over", "expiry")
-    approved = repository.sum_request_days(
-        session, org_id, employee_id, leave_type.id, year, "APPROVED"
-    )
-    pending = repository.sum_request_days(
-        session, org_id, employee_id, leave_type.id, year, "SUBMITTED"
-    )
-    available = opening + accrued + adjustments - approved - pending
+    def held_days(status: str) -> Decimal:
+        return sum((h.days for h in held if h.year == year and h.status == status), Decimal(0))
+
+    left = left_at_end_of(year)
+    # Leave already held in a later year may need days earned by this one
+    available = min([left, *(left_at_end_of(h.year) for h in held if h.year > year)])
+    uses_balance = leave_type.uses_balance
     return Balance(
         leave_type_id=leave_type.id,
         leave_type=leave_type.name,
-        uses_balance=leave_type.uses_balance,
-        opening=opening,
-        accrued=accrued,
-        adjustments=adjustments,
-        approved=approved,
-        pending=pending,
-        available=available if leave_type.uses_balance else None,
-        entries=[BalanceEntry.model_validate(e) for e in entries],
+        uses_balance=uses_balance,
+        carried_over=left_at_end_of(year - 1) if uses_balance else 0,
+        opening=total("opening"),
+        accrued=total("accrual", "seniority"),
+        adjustments=total("adjustment", "carry_over", "expiry"),
+        approved=held_days("APPROVED"),
+        pending=held_days("SUBMITTED"),
+        reserved_later=left - available if uses_balance else 0,
+        available=available if uses_balance else None,
+        entries=[BalanceEntry.model_validate(e) for e in entries if e.period == year],
     )
 
 
@@ -355,49 +389,218 @@ def balances(
     ]
 
 
+def _adjustable(session: Session, org_id: uuid.UUID, employee_id, type_id) -> LeaveType:
+    """The type, once sure that this employee can have a balance of it. Locks the balance."""
+    if employees.get_employee(session, org_id, employee_id) is None:
+        raise EmployeeNotFound
+    leave_type = _get_type(session, org_id, type_id)
+    if not leave_type.uses_balance:
+        raise LeaveTypeHasNoBalance
+    repository.lock(session, employee_id)
+    return leave_type
+
+
+def _add_entry(
+    session: Session,
+    actor_user_id: uuid.UUID | None,
+    action: str,
+    entry: LeaveBalanceEntry,
+    old: dict | None = None,
+    new: dict | None = None,
+) -> None:
+    """Adds to the ledger and audits it (BR-GEN-02)."""
+    entry.created_by_user_id = actor_user_id
+    session.add(entry)
+    session.flush()
+    fields = ("employee_id", "leave_type_id", "period", "kind", "days", "reason")
+    audit.record(
+        session,
+        organization_id=entry.organization_id,
+        actor_user_id=actor_user_id,
+        action=action,
+        entity_type="leave_balance_entry",
+        entity_id=entry.id,
+        old=old,
+        new={field: getattr(entry, field) for field in fields} | (new or {}),
+    )
+
+
 def set_opening_balance(
     session: Session, current_user: CurrentUser, body: OpeningBalanceIn
 ) -> Balance:
     """Setting it again adds a correcting entry; ledger entries are never overwritten."""
     employees.get_actor(session, current_user).require_any("hr")
     org_id = current_user.organization_id
-    if employees.get_employee(session, org_id, body.employee_id) is None:
-        raise EmployeeNotFound
-    leave_type = _get_type(session, org_id, body.leave_type_id)
-    if not leave_type.uses_balance:
-        raise LeaveTypeHasNoBalance
-    entries = repository.list_entries(session, org_id, body.employee_id, leave_type.id, body.period)
-    current = sum((e.days for e in entries if e.kind == "opening"), Decimal(0))
-    if body.days != current:
-        entry = LeaveBalanceEntry(
-            organization_id=org_id,
-            employee_id=body.employee_id,
-            leave_type_id=leave_type.id,
-            period=body.period,
-            kind="opening",
-            days=body.days - current,
-            reason=body.reason or ("Correction" if entries else None),
-            created_by_user_id=current_user.user_id,
+    leave_type = _adjustable(session, org_id, body.employee_id, body.leave_type_id)
+    openings = [
+        e.days
+        for e in repository.list_entries(
+            session, org_id, employee_id=body.employee_id, type_id=leave_type.id
         )
-        session.add(entry)
-        session.flush()
-        audit.record(
+        if e.kind == "opening" and e.period == body.period
+    ]
+    current = sum(openings, Decimal(0))
+    if body.days != current:
+        _add_entry(
             session,
-            organization_id=org_id,
-            actor_user_id=current_user.user_id,
-            action="balance.opening_set",
-            entity_type="leave_balance_entry",
-            entity_id=entry.id,
+            current_user.user_id,
+            "balance.opening_set",
+            LeaveBalanceEntry(
+                organization_id=org_id,
+                employee_id=body.employee_id,
+                leave_type_id=leave_type.id,
+                period=body.period,
+                kind="opening",
+                days=body.days - current,
+                reason=body.reason or ("Correction" if openings else None),
+            ),
             old={"opening": current},
-            new={
-                "opening": body.days,
-                "employee_id": body.employee_id,
-                "leave_type_id": leave_type.id,
-                "period": body.period,
-            },
+            new={"opening": body.days},
         )
         session.commit()
     return _balance(session, org_id, body.employee_id, leave_type, body.period)
+
+
+def adjust_balance(session: Session, current_user: CurrentUser, body: AdjustmentIn) -> Balance:
+    """BR-LEAVE-13: HR adds or removes days, with a reason. A correction may go below zero."""
+    employees.get_actor(session, current_user).require_any("hr")
+    org_id = current_user.organization_id
+    leave_type = _adjustable(session, org_id, body.employee_id, body.leave_type_id)
+    year = organizations.today(session, org_id).year
+    _add_entry(
+        session,
+        current_user.user_id,
+        "balance.adjusted",
+        LeaveBalanceEntry(
+            organization_id=org_id,
+            employee_id=body.employee_id,
+            leave_type_id=leave_type.id,
+            period=year,
+            kind="adjustment",
+            days=body.days,
+            reason=body.reason,
+        ),
+    )
+    session.commit()
+    return _balance(session, org_id, body.employee_id, leave_type, year)
+
+
+def _left_from(entries: list[LeaveBalanceEntry], taken: Decimal, last: int) -> Decimal:
+    """Days earned up to that year and still there: the oldest days are taken first."""
+    earned = sum((e.days for e in entries if e.period <= last), Decimal(0))
+    removed = sum(
+        (e.days for e in entries if e.period > last and e.kind == "adjustment" and e.days < 0),
+        Decimal(0),
+    )
+    return max(Decimal(0), earned + removed - taken)
+
+
+def old_days(session: Session, current_user: CurrentUser) -> list[OldDays]:
+    """BR-LEAVE-07: the days HR decides about, as the app never removes any. Those earned two
+    years ago or more, or carried over above the type's limit."""
+    employees.get_actor(session, current_user).require_any("hr")
+    org_id = current_user.organization_id
+    year = organizations.today(session, org_id).year
+    entries: dict[tuple, list[LeaveBalanceEntry]] = {}
+    for e in repository.list_entries(session, org_id):
+        entries.setdefault((e.employee_id, e.leave_type_id), []).append(e)
+    taken: dict[tuple, Decimal] = {}
+    for h in repository.list_held_days(session, org_id):
+        key = (h.employee_id, h.leave_type_id)
+        taken[key] = taken.get(key, Decimal(0)) + h.days
+    types = {t.id: t for t in repository.list_types(session, org_id, include_archived=False)}
+    people = {e.id: e for e in employees.all_employees(session, org_id) if e.status == "active"}
+    rows = []
+    for (employee_id, type_id), mine in entries.items():
+        leave_type = types.get(type_id)
+        if employee_id not in people or leave_type is None or not leave_type.uses_balance:
+            continue
+        used = taken.get((employee_id, type_id), Decimal(0))
+        old, carried = _left_from(mine, used, year - 2), _left_from(mine, used, year - 1)
+        limit = leave_type.carry_over_limit
+        if old > 0 or (limit is not None and carried > limit):
+            rows.append(
+                OldDays(
+                    employee_id=employee_id,
+                    leave_type_id=type_id,
+                    employee=employees.full_name(people[employee_id]),
+                    leave_type=leave_type.name,
+                    old_days=old,
+                    carried_over=carried,
+                    carry_over_limit=limit,
+                )
+            )
+    return sorted(rows, key=lambda row: (-row.old_days, row.employee))
+
+
+# --- Monthly accrual (RUK-32; BR-LEAVE-06) ------------------------------------------------------
+
+SENIORITY_STEP_YEARS = 5
+SENIORITY_DAYS = Decimal("1.5")
+MAX_DAYS_PER_YEAR = Decimal(30)
+
+
+def _seniority_days(hired: date, month: date, rate: Decimal) -> Decimal:
+    """The extra days due in that month: on each hire anniversary from the 5th."""
+    if hired.month != month.month:
+        return Decimal(0)
+    due = (month.year - hired.year) // SENIORITY_STEP_YEARS * SENIORITY_DAYS
+    return max(Decimal(0), min(due, MAX_DAYS_PER_YEAR - 12 * rate))
+
+
+def accrue_month(
+    session: Session, org_id: uuid.UUID, month: date, actor_user_id: uuid.UUID | None = None
+) -> int:
+    """Adds the days earned in a finished month; returns how many entries it added. Run again, it
+    adds only what is missing. Other months are left alone: an opening balance may include them."""
+    month = month.replace(day=1)
+    if month >= organizations.today(session, org_id).replace(day=1):
+        raise MonthNotOver
+    next_month = (month + timedelta(days=31)).replace(day=1)
+    repository.lock(session, org_id)
+    done = {
+        (e.employee_id, e.leave_type_id, e.kind)
+        for e in repository.list_entries(session, org_id, accrual_month=month)
+    }
+    staff = [
+        e
+        for e in employees.all_employees(session, org_id)
+        if e.status == "active" and e.hire_date < next_month
+    ]
+    added = 0
+    for leave_type in repository.list_types(session, org_id, include_archived=False):
+        rate = leave_type.accrual_days_per_month
+        if not leave_type.uses_balance or not rate:
+            continue
+        if rate % HALF:
+            raise AccrualRateNotHalfDay  # the ledger would round it
+        for employee in staff:
+            due = {"accrual": (rate, f"{month:%m/%Y}")}
+            if leave_type.is_annual:
+                extra = _seniority_days(employee.hire_date, month, rate)
+                due["seniority"] = (extra, "Ancienneté")
+            for kind, (days, reason) in due.items():
+                if days > 0 and (employee.id, leave_type.id, kind) not in done:
+                    entry = LeaveBalanceEntry(
+                        organization_id=org_id,
+                        employee_id=employee.id,
+                        leave_type_id=leave_type.id,
+                        period=month.year,
+                        kind=kind,
+                        days=days,
+                        reason=reason,
+                        accrual_month=month,
+                    )
+                    _add_entry(session, actor_user_id, "balance.accrued", entry)
+                    added += 1
+    session.commit()
+    return added
+
+
+def run_accrual(session: Session, current_user: CurrentUser, month: date) -> int:
+    """HR starts the monthly accrual by hand."""
+    employees.get_actor(session, current_user).require_any("hr")
+    return accrue_month(session, current_user.organization_id, month, current_user.user_id)
 
 
 # --- Requests (RUK-35, -36, -37, -38, -39) ------------------------------------------------------
@@ -547,7 +750,7 @@ def _overlaps(a: LeaveRequest, b: LeaveRequest) -> bool:
 def submit(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -> Request:
     actor = employees.get_actor(session, current_user)
     org_id = actor.organization_id
-    repository.lock_employee(session, actor.employee.id)
+    repository.lock(session, actor.employee.id)
     request = _own_request(session, actor, request_id, for_update=True)
     if request.status != "DRAFT":
         raise InvalidTransition

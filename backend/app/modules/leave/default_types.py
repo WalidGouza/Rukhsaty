@@ -7,7 +7,12 @@ from decimal import Decimal
 ANNUAL = "Congé annuel"
 
 DEFAULT_TYPES = [
-    {"name": ANNUAL, "uses_balance": True, "accrual_days_per_month": Decimal("1.5")},
+    {
+        "name": ANNUAL,
+        "uses_balance": True,
+        "is_annual": True,
+        "accrual_days_per_month": Decimal("1.5"),
+    },
     {
         "name": "Congé maladie",
         "uses_balance": False,

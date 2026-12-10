@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
@@ -10,6 +11,9 @@ from app.modules.auth.service import CurrentUser
 from app.modules.leave import service
 from app.modules.leave.models import REQUEST_STATUSES
 from app.modules.leave.schemas import (
+    AccrualIn,
+    AccrualResult,
+    AdjustmentIn,
     ApprovedItem,
     Balance,
     DecisionIn,
@@ -18,6 +22,7 @@ from app.modules.leave.schemas import (
     InboxItem,
     LeaveType,
     LeaveTypeIn,
+    OldDays,
     OpeningBalanceIn,
     Preview,
     Request,
@@ -63,6 +68,22 @@ def balances(
 @router.post("/balances/opening")
 def set_opening_balance(body: OpeningBalanceIn, db: Db, caller: Caller) -> Balance:
     return service.set_opening_balance(db, caller, body)
+
+
+@router.post("/balances/adjustments")
+def adjust_balance(body: AdjustmentIn, db: Db, caller: Caller) -> Balance:
+    return service.adjust_balance(db, caller, body)
+
+
+@router.get("/balances/old")
+def old_days(db: Db, caller: Caller) -> list[OldDays]:
+    return service.old_days(db, caller)
+
+
+@router.post("/accruals")
+def run_accrual(body: AccrualIn, db: Db, caller: Caller) -> AccrualResult:
+    month = date.fromisoformat(f"{body.month}-01")
+    return AccrualResult(added=service.run_accrual(db, caller, month))
 
 
 # My requests

@@ -8,6 +8,7 @@ const annual: LeaveTypeRecord = {
   id: '1',
   name: 'Congé annuel',
   uses_balance: true,
+  is_annual: false,
   accrual_days_per_month: 1.5,
   carry_over_limit: 0,
   half_days_allowed: true,

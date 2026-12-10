@@ -3,7 +3,7 @@ from datetime import date as Date
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class LeaveTypeIn(BaseModel):
@@ -11,12 +11,19 @@ class LeaveTypeIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=80)
     uses_balance: bool
-    accrual_days_per_month: Decimal | None = Field(default=None, ge=0, le=31, decimal_places=2)
+    is_annual: bool = False
+    accrual_days_per_month: Decimal | None = Field(default=None, ge=0, le=31, multiple_of=0.5)
     carry_over_limit: Decimal | None = Field(default=None, ge=0, le=366, multiple_of=0.5)
     half_days_allowed: bool = True
     requires_document: bool = False
     fixed_days_per_event: Decimal | None = Field(default=None, gt=0, le=366, multiple_of=0.5)
     backdating_limit_days: int = Field(default=0, ge=0, le=365)
+
+    @model_validator(mode="after")
+    def _annual_leave_has_a_balance(self):
+        if self.is_annual and not self.uses_balance:
+            raise ValueError("annual leave uses a balance")
+        return self
 
 
 class LeaveType(BaseModel):
@@ -25,6 +32,7 @@ class LeaveType(BaseModel):
     id: uuid.UUID
     name: str
     uses_balance: bool
+    is_annual: bool
     accrual_days_per_month: float | None
     carry_over_limit: float | None
     half_days_allowed: bool
@@ -99,11 +107,13 @@ class Balance(BaseModel):
     leave_type_id: uuid.UUID
     leave_type: str
     uses_balance: bool
+    carried_over: float  # left at the end of the year before (BR-LEAVE-07)
     opening: float
     accrued: float
     adjustments: float
     approved: float
     pending: float
+    reserved_later: float  # already held by leave in a later year
     available: float | None  # None for types without a balance: only days taken count
     entries: list[BalanceEntry]
 
@@ -114,6 +124,40 @@ class OpeningBalanceIn(BaseModel):
     period: int = Field(ge=2000, le=2100)
     days: Decimal = Field(ge=0, le=366, multiple_of=0.5)
     reason: str | None = Field(default=None, max_length=500)
+
+
+class AdjustmentIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    employee_id: uuid.UUID
+    leave_type_id: uuid.UUID
+    days: Decimal = Field(ge=-366, le=366, multiple_of=0.5)
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("days")
+    @classmethod
+    def _not_zero(cls, days: Decimal) -> Decimal:
+        if not days:
+            raise ValueError("zero days")
+        return days
+
+
+class AccrualIn(BaseModel):
+    month: str = Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
+
+
+class AccrualResult(BaseModel):
+    added: int
+
+
+class OldDays(BaseModel):
+    employee_id: uuid.UUID
+    leave_type_id: uuid.UUID
+    employee: str
+    leave_type: str
+    old_days: float  # earned two years ago or more, not taken yet
+    carried_over: float  # earned before this year, not taken yet
+    carry_over_limit: float | None
 
 
 class DecisionIn(BaseModel):

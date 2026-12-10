@@ -97,6 +97,8 @@ test('the leave card shows annual leave left as the hero number', () => {
           leave_type_id: 't1',
           leave_type: 'Congé annuel',
           uses_balance: true,
+          carried_over: 2,
+          reserved_later: 0,
           opening: 18,
           accrued: 4,
           adjustments: 0,
@@ -110,5 +112,5 @@ test('the leave card shows annual leave left as the hero number', () => {
   )
   expect(html).toContain('12,5')
   expect(html).toContain('jours restants de')
-  expect(html).toContain('22')
+  expect(html).toContain('24')
 })

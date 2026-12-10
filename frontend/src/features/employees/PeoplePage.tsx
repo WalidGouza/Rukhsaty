@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
 import { formatDate, t, type MessageKey } from '../../shared/i18n.ts'
+import BalancePanel from '../leave/BalancePanel.tsx'
 import AccountPanel from './AccountPanel.tsx'
 import { mayDeactivate, type EmployeeRecord } from './types.ts'
 
@@ -17,7 +18,7 @@ export default function PeoplePage() {
   const [editing, setEditing] = useState<EmployeeRecord | null>(null)
   const [formKey, setFormKey] = useState(0)
   const [query, setQuery] = useState('')
-  const [panel, setPanel] = useState<{ id: string; mode: 'invite' | 'roles' } | null>(null)
+  const [panel, setPanel] = useState<{ id: string; mode: 'invite' | 'roles' | 'balances' } | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
 
   const reload = useCallback(() => {
@@ -144,6 +145,15 @@ export default function PeoplePage() {
                     >
                       {t('people.edit')}
                     </button>
+                    {profile.roles.includes('hr') && (
+                      <button
+                        className="button button--secondary button--small"
+                        type="button"
+                        onClick={() => setPanel({ id: p.id, mode: 'balances' })}
+                      >
+                        {t('leave.balances')}
+                      </button>
+                    )}
                     {p.status === 'active' && p.account !== 'active' && (
                       <button
                         className="button button--secondary button--small"
@@ -181,7 +191,10 @@ export default function PeoplePage() {
                         </button>
                       ))}
                   </div>
-                  {panel?.id === p.id && (
+                  {panel?.id === p.id && panel.mode === 'balances' && (
+                    <BalancePanel person={p} onClose={() => setPanel(null)} />
+                  )}
+                  {panel?.id === p.id && panel.mode !== 'balances' && (
                     <AccountPanel
                       key={panel.mode}
                       person={p}

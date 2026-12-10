@@ -13,7 +13,7 @@ PATH = "/leave/types"
 FULL = {
     "name": "Congé parental",
     "uses_balance": True,
-    "accrual_days_per_month": 1.25,
+    "accrual_days_per_month": 1.5,
     "carry_over_limit": 5.5,
     "half_days_allowed": False,
     "requires_document": True,
