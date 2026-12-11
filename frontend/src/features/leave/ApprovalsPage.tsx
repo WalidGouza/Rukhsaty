@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
 import { days, t } from '../../shared/i18n.ts'
+import { useLinkTarget } from '../../shared/useLinkTarget.ts'
 import { DecisionCard } from './DecisionCard.tsx'
 import DelegationsCard from './DelegationsCard.tsx'
 import { datesText } from './format.ts'
@@ -28,6 +29,8 @@ export default function ApprovalsPage() {
         .catch((err) => setNotice({ text: failure(err), error: true }))
   }, [failure, isHr, year])
   useEffect(reload, [reload, version])
+  const gone = useCallback(() => setNotice({ text: t('approvals.noLongerWaiting') }), [])
+  useLinkTarget(inbox !== null, gone)
 
   async function decide(path: string, body: object) {
     try {

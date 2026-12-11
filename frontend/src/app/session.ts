@@ -1,6 +1,7 @@
 import { useOutletContext } from 'react-router'
 import type { Profile } from '../features/employees/ProfilePage.tsx'
 import type { LeaveRequest } from '../features/leave/types.ts'
+import type { Notifications } from '../features/notifications/types.ts'
 
 export type Session = {
   profile: Profile
@@ -12,6 +13,10 @@ export type Session = {
   version: number
   /** Tells every page (and the approvals badge) that leave data changed. */
   changed: () => void
+  /** null until loaded. */
+  notifications: Notifications | null
+  /** Reloads the notifications and the counters in the navigation. */
+  refresh: () => void
 }
 
 /** The signed-in user, for pages rendered inside Layout. */

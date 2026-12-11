@@ -21,6 +21,7 @@ manager, their direct reports (indirect reports are out of scope in v1).
 | Configure expense categories, limits, per diem | | | | ✓ | ✓ |
 | Manage departments and employee records | | | ✓ | | ✓ |
 | Invite, deactivate users and assign roles | | | ✓ (employees) | | ✓ |
+| Read and mark own notifications (RUK-43) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Read audit log | | | ✓ | ✓ (financial) | ✓ |
 | Organization settings, SSO (later) | | | | | ✓ |
 

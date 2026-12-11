@@ -35,7 +35,7 @@ export function DecisionCard({
   }
   const after = item.available_after_approval
   return (
-    <article className="card card--raised" aria-labelledby={`decision-${r.id}`}>
+    <article id={r.id} tabIndex={-1} className="card card--raised link-target" aria-labelledby={`decision-${r.id}`}>
       <div className="line">
         <div className="who">
           <span className="avatar" aria-hidden="true">

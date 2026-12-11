@@ -4,6 +4,7 @@ import { api } from '../../shared/api.ts'
 import { today } from '../../shared/dates.ts'
 import { days, formatDateTime, label, t } from '../../shared/i18n.ts'
 import { PlusIcon } from '../../shared/icons.tsx'
+import { useLinkTarget } from '../../shared/useLinkTarget.ts'
 import { datesText } from './format.ts'
 import type { Balance, HistoryEntry, LeaveRequest } from './types.ts'
 
@@ -34,6 +35,7 @@ export default function LeavePage() {
       .catch((err) => setNotice({ text: failure(err), error: true }))
   }, [failure, filter, balanceYear])
   useEffect(reload, [reload, version])
+  useLinkTarget(requests !== null)
 
   async function act(run: () => Promise<unknown>, done: string) {
     try {
@@ -176,7 +178,7 @@ function RequestRow({ request, onEdit, act }: { request: LeaveRequest; onEdit: (
   }
 
   return (
-    <li className="section">
+    <li id={request.id} tabIndex={-1} className="section link-target">
       <div className="line">
         <div>
           <p className="line__title">{request.leave_type}</p>

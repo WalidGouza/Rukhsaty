@@ -18,6 +18,7 @@ backend/
       employees/            employees, departments, managers, roles
       delegations/          who approves in place of an absent manager
       leave/                leave types, balances, leave requests  ← reference module
+      notifications/        what a user should know; other modules call notify()
       missions/             missions, advances, per diem, settlement   (v2)
       expenses/             claims, lines, receipts, categories        (v2)
       audit/                append-only audit log

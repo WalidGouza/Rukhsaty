@@ -21,6 +21,7 @@ described here once this document is finalized.
 - **department**: organization, name (unique per organization), archived (never deleted; archived only once no active employee is in it), max_absent (people absent on one day before approvers are warned, BR-LEAVE-12; empty: no warning)
 - **role_assignment**: user, role
 - **account_link**: organization, user, purpose (invitation/password_reset), token hash, expires_at, used_at. Single use; an invitation's email and roles live on the user it creates (status invited)
+- **notification**: organization, user (who it is for), kind, entity id (such as the leave request), data (JSON: what to show, as it was then), read_at. Saved in the same transaction as the change it tells about (RUK-43)
 - **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp (`created_at`). Append-only: a database trigger refuses UPDATE and DELETE (BR-GEN-02)
 
 ## Leave (v1)

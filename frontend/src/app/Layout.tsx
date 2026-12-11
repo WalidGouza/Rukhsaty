@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import type { Profile } from '../features/employees/ProfilePage.tsx'
 import RequestSheet from '../features/leave/RequestSheet.tsx'
 import type { InboxItem, LeaveRequest } from '../features/leave/types.ts'
+import type { Notifications } from '../features/notifications/types.ts'
 import { ApiError, api } from '../shared/api.ts'
 import { errorMessage, t } from '../shared/i18n.ts'
 import {
+  BellIcon,
   CalendarIcon,
   CheckIcon,
   GridIcon,
@@ -19,16 +21,18 @@ import {
 import { Logo } from '../shared/logo.tsx'
 import { initials, type Session } from './session.ts'
 
-type Item = { to: string; label: string; icon: ReactNode; badge?: number; sidebarOnly?: boolean }
+type Item = { to: string; label: string; icon: ReactNode; badge?: number; badgeLabel?: string; sidebarOnly?: boolean }
 
 /** Signed-in pages: loads the profile once, shows the navigation and hosts the request sheet. */
 export default function Layout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<{ open: boolean; draft?: LeaveRequest; key: number }>({ open: false, key: 0 })
   const [version, setVersion] = useState(0)
   const [waiting, setWaiting] = useState(0)
+  const [notifications, setNotifications] = useState<Notifications | null>(null)
 
   const failure = useCallback(
     (err: unknown) => {
@@ -48,13 +52,22 @@ export default function Layout() {
   // A delegate approves without the manager role (RUK-40): the API says if something is waiting
   const approver = roles.includes('manager') || roles.includes('hr') || waiting > 0
   const signedIn = profile !== null
-  useEffect(() => {
+  const refresh = useCallback(() => {
     if (!signedIn) return
     api<InboxItem[]>('/leave/approvals').then(
       (items) => setWaiting(items.length),
       () => setWaiting(0),
     )
-  }, [signedIn, version])
+    // On failure, keep what was there
+    api<Notifications>('/notifications').then(setNotifications, () => undefined)
+  }, [signedIn])
+  // When leave data or the page changes, and on coming back to the tab
+  useEffect(refresh, [refresh, version, pathname])
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [refresh])
 
   const changed = useCallback(() => setVersion((v) => v + 1), [])
   const requestLeave = useCallback(
@@ -67,6 +80,7 @@ export default function Layout() {
     navigate('/login', { replace: true })
   }
 
+  const unread = notifications?.unread ?? 0
   const items: Item[] = [
     { to: '/home', label: t('nav.home'), icon: <HomeIcon /> },
     { to: '/leave', label: t('nav.leave'), icon: <CalendarIcon /> },
@@ -77,13 +91,21 @@ export default function Layout() {
       // The phone tab bar holds five: for HR and Admin, the profile page links to the rest
       sidebarOnly: roles.includes('hr') || roles.includes('admin'),
     },
-    ...(approver ? [{ to: '/approvals', label: t('nav.approvals'), icon: <CheckIcon />, badge: waiting }] : []),
+    ...(approver ? [{ to: '/approvals', label: t('nav.approvals'), icon: <CheckIcon />, badge: waiting, badgeLabel: t('nav.waiting') }] : []),
     ...(roles.includes('hr') || roles.includes('admin')
       ? [
           { to: '/people', label: t('nav.people'), icon: <UsersIcon /> },
           { to: '/settings', label: t('nav.settings'), icon: <SlidersIcon />, sidebarOnly: true },
         ]
       : []),
+    {
+      to: '/notifications',
+      label: t('nav.notifications'),
+      icon: <BellIcon />,
+      badge: unread,
+      badgeLabel: t('nav.unread'),
+      sidebarOnly: true, // on phones, the bell in the top bar
+    },
     { to: '/profile', label: t('nav.profile'), icon: <UserIcon /> },
   ]
   const me = profile && initials(profile.first_name, profile.last_name)
@@ -100,7 +122,7 @@ export default function Layout() {
               {item.icon}
               {item.label}
               {item.badge ? (
-                <span className="badge" aria-label={`${item.badge} ${t('nav.waiting')}`}>
+                <span className="badge" aria-label={`${item.badge} ${item.badgeLabel}`}>
                   {item.badge}
                 </span>
               ) : null}
@@ -130,9 +152,19 @@ export default function Layout() {
           <Logo height={26} />
         </Link>
         {profile && (
-          <Link className="avatar" to="/profile" aria-label={t('nav.profile')}>
-            {me}
-          </Link>
+          <div className="topbar__end">
+            <Link
+              className="bell"
+              to="/notifications"
+              aria-label={unread ? `${t('nav.notifications')}, ${unread} ${t('nav.unread')}` : t('nav.notifications')}
+            >
+              <BellIcon size={22} />
+              {unread > 0 && <span className="badge">{unread}</span>}
+            </Link>
+            <Link className="avatar" to="/profile" aria-label={t('nav.profile')}>
+              {me}
+            </Link>
+          </div>
         )}
       </header>
 
@@ -149,7 +181,9 @@ export default function Layout() {
             </p>
           )}
           {profile && (
-            <Outlet context={{ profile, failure, requestLeave, version, changed } satisfies Session} />
+            <Outlet
+              context={{ profile, failure, requestLeave, version, changed, notifications, refresh } satisfies Session}
+            />
           )}
         </div>
       </main>

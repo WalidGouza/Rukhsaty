@@ -98,6 +98,11 @@ def lock_users_with_role(session: Session, organization_id: uuid.UUID, role: str
     return {a.user_id for a in assignments}
 
 
+def users_with_role(session: Session, organization_id: uuid.UUID, role: str) -> set[uuid.UUID]:
+    assignments = repository.list_role_assignments(session, organization_id, role=role)
+    return {a.user_id for a in assignments}
+
+
 def get_employee(
     session: Session, organization_id: uuid.UUID, employee_id: uuid.UUID
 ) -> Employee | None:

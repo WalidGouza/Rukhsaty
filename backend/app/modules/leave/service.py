@@ -39,6 +39,7 @@ from app.modules.leave.schemas import (
     Request,
     RequestIn,
 )
+from app.modules.notifications import service as notifications
 from app.modules.organizations import service as organizations
 
 # docs/workflows.md: action → (allowed current statuses, new status). Anything else is refused.
@@ -52,6 +53,7 @@ TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
 SETTINGS_ROLES = ("hr", "admin")
 MAX_REQUEST_SPAN = timedelta(days=366)
 HALF = Decimal("0.5")
+TO_APPROVE = "leave_to_approve"  # the notification of a request waiting for a decision
 
 
 class LeaveTypeNotFound(DomainError):
@@ -670,6 +672,49 @@ def _transition(
         old={"status": old_status},
         new={"status": new_status, "working_days": request.working_days, "comment": comment},
     )
+    if action != "submit":
+        notifications.settle(session, request.organization_id, request.id, TO_APPROVE)
+
+
+def _notify(
+    session: Session, request: LeaveRequest, kind: str, user_ids: set[uuid.UUID | None]
+) -> None:
+    """RUK-43. Comments and reasons are left out: they stay on the request."""
+    org_id = request.organization_id
+    employee = employees.get_employee(session, org_id, request.employee_id)
+    notifications.notify(
+        session,
+        org_id,
+        user_ids - {None},  # no account
+        kind,
+        request.id,
+        {
+            "employee": employees.full_name(employee),
+            "leave_type": _get_type(session, org_id, request.leave_type_id).name,
+            "start_date": request.start_date.isoformat(),
+            "end_date": request.end_date.isoformat(),
+            "start_half": request.start_half,
+            "end_half": request.end_half,
+        },
+    )
+
+
+def _user_ids_or_hr(
+    session: Session, org_id: uuid.UUID, employee: Employee | None, requester: Employee
+) -> set[uuid.UUID]:
+    """That employee's account, or all of HR without one. Never the requester."""
+    if employee and employee.user_id:
+        return {employee.user_id} - {requester.user_id}
+    return employees.users_with_role(session, org_id, "hr") - {requester.user_id}
+
+
+def _notify_deciders(session: Session, request: LeaveRequest) -> None:
+    org_id = request.organization_id
+    decider_id = _stand_in(session, request, delegations.active_delegates(session, org_id))
+    people = employees.get_employees(session, org_id, {request.employee_id, decider_id} - {None})
+    requester = people[request.employee_id]
+    users = _user_ids_or_hr(session, org_id, people.get(decider_id), requester)
+    _notify(session, request, TO_APPROVE, users)
 
 
 def _own_request(
@@ -784,6 +829,7 @@ def submit(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -
     approver = employees.find_approver(session, actor.employee)  # BR-GEN-07
     request.approver_employee_id = approver.id if approver else None
     _transition(session, current_user, request, "submit")
+    _notify_deciders(session, request)
     session.commit()
     return _schema(session, request)
 
@@ -796,7 +842,12 @@ def cancel(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -
         session, actor.organization_id
     ):
         raise AlreadyStarted
+    was_approved = request.status == "APPROVED"
     _transition(session, current_user, request, "cancel")
+    if was_approved:
+        manager = employees.find_approver(session, actor.employee)
+        users = _user_ids_or_hr(session, actor.organization_id, manager, actor.employee)
+        _notify(session, request, "team_leave_cancelled", users)
     session.commit()
     return _schema(session, request)
 
@@ -823,18 +874,26 @@ def _decides(
     delegates: dict[uuid.UUID, uuid.UUID],
 ) -> bool:
     """BR-GEN-07: the request's approver, or today whoever stands in for them."""
+    return employee_id in (
+        request.approver_employee_id,
+        _stand_in(session, request, delegates),
+    )
+
+
+def _stand_in(
+    session: Session, request: LeaveRequest, delegates: dict[uuid.UUID, uuid.UUID]
+) -> uuid.UUID | None:
+    """Who the request goes to today: its approver, or their delegate. None means HR."""
     approver_id = request.approver_employee_id
-    if approver_id == employee_id:
-        return True
-    delegate_id = delegates.get(approver_id)
-    if delegate_id != request.employee_id:
-        return delegate_id == employee_id
+    delegate_id = delegates.get(approver_id, approver_id)
+    if delegate_id is None or delegate_id != request.employee_id:
+        return delegate_id
     # BR-GEN-03: the delegate's own request goes to the next approver instead
     approver = employees.get_employee(session, request.organization_id, approver_id)
     following = employees.find_approver(session, approver)
     if following and following.id == request.employee_id:
         following = employees.find_approver(session, following)
-    return following is not None and following.id == employee_id
+    return following.id if following else None
 
 
 def _can_decide(session: Session, actor: Actor, request: LeaveRequest) -> bool:
@@ -947,6 +1006,8 @@ def reroute_pending(session: Session, current_user: CurrentUser, approver: Emplo
             new={"approver_employee_id": new_id},
         )
         request.approver_employee_id = new_id
+        notifications.settle(session, request.organization_id, request.id, TO_APPROVE)
+        _notify_deciders(session, request)
 
 
 def _absent_colleagues(session: Session, employee: Employee, request: LeaveRequest) -> list[str]:
@@ -1005,6 +1066,11 @@ def _decision_request(session: Session, actor: Actor, request_id: uuid.UUID) -> 
     return request
 
 
+def _notify_requester(session: Session, request: LeaveRequest, kind: str) -> None:
+    employee = employees.get_employee(session, request.organization_id, request.employee_id)
+    _notify(session, request, kind, {employee.user_id})
+
+
 def _decide(request: LeaveRequest, current_user: CurrentUser, comment: str | None) -> None:
     request.decided_by_user_id = current_user.user_id
     request.decided_at = datetime.now(UTC)
@@ -1018,6 +1084,7 @@ def approve(
     request = _decision_request(session, actor, request_id)
     comment = (comment or "").strip() or None
     _transition(session, current_user, request, "approve", comment)
+    _notify_requester(session, request, "leave_approved")
     _decide(request, current_user, comment)
     session.commit()
     return _schema(session, request)
@@ -1032,6 +1099,7 @@ def reject(
     if not comment:
         raise CommentRequired  # BR-GEN-06
     _transition(session, current_user, request, "reject", comment)
+    _notify_requester(session, request, "leave_rejected")
     _decide(request, current_user, comment)
     session.commit()
     return _schema(session, request)
@@ -1066,6 +1134,16 @@ def hr_cancel(
     if not reason:
         raise CommentRequired
     _transition(session, current_user, request, "hr_cancel", reason)
+    employee = employees.get_employee(session, actor.organization_id, request.employee_id)
+    manager = employees.find_approver(session, employee)
+    # Nobody is told about what they did themselves
+    _notify(session, request, "leave_cancelled", {employee.user_id} - {actor.user_id})
+    _notify(
+        session,
+        request,
+        "team_leave_cancelled",
+        ({manager.user_id} if manager else set()) - {actor.user_id, employee.user_id},
+    )
     session.commit()
     return _schema(session, request)
 

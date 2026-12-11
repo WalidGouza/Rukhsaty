@@ -1694,6 +1694,74 @@ details > summary {
   }
 }
 
+/* ---------- Notifications ---------- */
+
+/* The whole row is the link */
+.rows > .notification-row {
+  padding: 0;
+}
+
+.notification {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.notification > :last-child,
+.notification .sub {
+  display: block;
+}
+
+.notification__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.5rem;
+  border-radius: 50%;
+}
+
+.notification--unread .notification__dot {
+  background: var(--accent);
+}
+
+.notification--unread .notification__title {
+  font-weight: 600;
+}
+
+.topbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bell {
+  position: relative;
+  width: var(--target-min);
+  height: var(--target-min);
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+.bell .badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+/* What a notification leads to */
+.link-target:focus {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: var(--radius-control);
+}
+
+.card.link-target:focus {
+  border-radius: var(--radius-card);
+}
+
 /* ---------- Absence calendar: a whole month, names stay in view while it scrolls ---------- */
 
 .calendar .loom {

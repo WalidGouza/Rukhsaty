@@ -9,6 +9,7 @@ import ProfilePage from '../features/employees/ProfilePage.tsx'
 import ApprovalsPage from '../features/leave/ApprovalsPage.tsx'
 import LeavePage from '../features/leave/LeavePage.tsx'
 import RegisterPage from '../features/leave/RegisterPage.tsx'
+import NotificationsPage from '../features/notifications/NotificationsPage.tsx'
 import SettingsPage from '../features/settings/SettingsPage.tsx'
 import Layout from './Layout.tsx'
 
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/people" element={<PeoplePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/profile" element={<ProfilePage />} />

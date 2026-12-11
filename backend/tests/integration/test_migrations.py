@@ -16,6 +16,7 @@ CORE_TABLES = {
     "leave_request",
     "account_link",
     "delegation",
+    "notification",
 }
 
 

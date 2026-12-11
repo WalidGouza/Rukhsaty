@@ -56,6 +56,11 @@ export const UserIcon = (p: Props) => (
     <path d="M4 21a8 8 0 0 1 16 0" />
   </Icon>
 )
+export const BellIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9M10 20a2.2 2.2 0 0 0 4 0" />
+  </Icon>
+)
 export const PlusIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />
