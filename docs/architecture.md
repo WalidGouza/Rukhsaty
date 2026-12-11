@@ -16,6 +16,7 @@ backend/
       auth/                 login, sessions/tokens
       organizations/        organization, settings, holidays
       employees/            employees, departments, managers, roles
+      delegations/          who approves in place of an absent manager
       leave/                leave types, balances, leave requests  ← reference module
       missions/             missions, advances, per diem, settlement   (v2)
       expenses/             claims, lines, receipts, categories        (v2)

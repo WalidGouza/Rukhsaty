@@ -20,12 +20,17 @@ class DepartmentIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
+class MaxAbsentIn(BaseModel):
+    max_absent: int | None = Field(ge=0, le=1000)  # None: no warning
+
+
 class Department(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     name: str
     archived: bool
+    max_absent: int | None
 
 
 class EmployeeIn(BaseModel):

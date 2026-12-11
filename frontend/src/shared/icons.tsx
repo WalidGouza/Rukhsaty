@@ -33,6 +33,12 @@ export const CalendarIcon = (p: Props) => (
     <path d="M3 10h18M8 3v4M16 3v4" />
   </Icon>
 )
+export const GridIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M4 5h16M4 12h16M4 19h16" />
+    <path d="M8 5v.01M14 12v.01M10 19v.01" strokeWidth={5} />
+  </Icon>
+)
 export const CheckIcon = (p: Props) => (
   <Icon {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

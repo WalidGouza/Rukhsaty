@@ -14,6 +14,7 @@ from app.modules.employees.schemas import (
     EmployeeCreate,
     EmployeeIn,
     EmployeeRecord,
+    MaxAbsentIn,
     Profile,
 )
 
@@ -46,6 +47,15 @@ def rename_department(
 ) -> Department:
     return Department.model_validate(
         service.rename_department(db, caller, department_id, body.name)
+    )
+
+
+@router.put("/departments/{department_id}/max-absent")
+def set_max_absent(
+    department_id: uuid.UUID, body: MaxAbsentIn, db: Db, caller: Caller
+) -> Department:
+    return Department.model_validate(
+        service.set_max_absent(db, caller, department_id, body.max_absent)
     )
 
 

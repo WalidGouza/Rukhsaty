@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
 import { t, type MessageKey } from '../../shared/i18n.ts'
-import { LogOutIcon, SlidersIcon } from '../../shared/icons.tsx'
+import { GridIcon, LogOutIcon, SlidersIcon } from '../../shared/icons.tsx'
 import { getTheme, setTheme, type Theme } from '../../shared/theme.ts'
 
 export type Profile = {
@@ -29,10 +29,16 @@ export default function ProfilePage() {
       <ThemeCard />
       <div className="actions actions--start">
         {profile.roles.some((r) => r === 'hr' || r === 'admin') && (
-          <Link className="button button--secondary" to="/settings">
-            <SlidersIcon />
-            {t('nav.settings')}
-          </Link>
+          <>
+            <Link className="button button--secondary" to="/calendar">
+              <GridIcon />
+              {t('nav.calendar')}
+            </Link>
+            <Link className="button button--secondary" to="/settings">
+              <SlidersIcon />
+              {t('nav.settings')}
+            </Link>
+          </>
         )}
         <button className="button button--secondary" type="button" onClick={logout}>
           <LogOutIcon />

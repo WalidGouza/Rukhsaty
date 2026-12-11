@@ -18,7 +18,7 @@ described here once this document is finalized.
 - **revoked_session**: organization, user, session_id, expires_at (logged-out sessions whose
   tokens have not expired yet, decision 0005)
 - **employee**: organization, user (nullable), first/last name, job title (nullable), department, manager (employee), hire date, status
-- **department**: organization, name (unique per organization), archived (never deleted; archived only once no active employee is in it)
+- **department**: organization, name (unique per organization), archived (never deleted; archived only once no active employee is in it), max_absent (people absent on one day before approvers are warned, BR-LEAVE-12; empty: no warning)
 - **role_assignment**: user, role
 - **account_link**: organization, user, purpose (invitation/password_reset), token hash, expires_at, used_at. Single use; an invitation's email and roles live on the user it creates (status invited)
 - **audit_log**: organization, actor user, action, entity type, entity id, old value (JSON), new value (JSON), timestamp (`created_at`). Append-only: a database trigger refuses UPDATE and DELETE (BR-GEN-02)
@@ -29,7 +29,7 @@ described here once this document is finalized.
 - **leave_type**: organization, name, uses_balance, is_annual (the legal annual leave, at most one active per organization), accrual_days_per_month, carry_over_limit, half_days_allowed, requires_document, fixed_days_per_event, backdating_limit_days, archived (types are archived, never deleted), to_verify (default type whose placeholder values HR has not confirmed yet)
 - **leave_balance_entry** (ledger): employee, leave type, period (calendar year until Q2 is answered), kind (opening/accrual/seniority/adjustment; carry_over and expiry are not used, as balances run on from year to year), days, reason, accrual_month (one accrual and one seniority entry per month), created_by
 - **leave_request**: employee, leave type, start date, end date, half-day flags (start_half = starts in the afternoon, end_half = ends at noon), working days (to the half day, fixed at submission), status, reason, approver (fixed at submission, BR-GEN-07; empty means HR), decided_by, decided_at, decision comment
-- **delegation**: delegator, delegate, start date, end date
+- **delegation**: organization, manager (employee), delegate (employee), start date, end date, cancelled (never deleted). Read when a request is decided: the request keeps its approver, so it goes back to them once the dates are over
 
 Balances are computed from a **ledger** of entries rather than stored as a single number that gets
 overwritten. That keeps every change traceable. Pending and approved requests are subtracted at

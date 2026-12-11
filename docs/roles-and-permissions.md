@@ -10,6 +10,10 @@ manager, their direct reports (indirect reports are out of scope in v1).
 | Create, submit or cancel own requests | ✓ | ✓ | ✓ | ✓ | ✓ |
 | See team requests and team calendar | | ✓ team | ✓ all | | |
 | Approve or reject leave and missions | | ✓ team | ✓ all (fallback) | | |
+| Delegate approvals (RUK-40) | | ✓ their own | ✓ anyone's | | |
+| Decide a manager's requests as their delegate, for the dates chosen | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Set a department's maximum absences (RUK-41) | | | ✓ | | |
+| Print the annual leave register (RUK-51) | | | ✓ | | |
 | Approve expense claims (manager step) | | ✓ team | | | |
 | Approve expenses (finance step), mark as paid, settle missions | | | | ✓ | |
 | Adjust leave balances | | | ✓ | | |

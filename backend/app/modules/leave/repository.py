@@ -134,6 +134,7 @@ def list_requests(
     statuses: tuple[str, ...] | None = None,
     year: int | None = None,
     approver_id: uuid.UUID | None = None,
+    type_ids: list[uuid.UUID] | None = None,
     overlapping: tuple[date, date] | None = None,
 ) -> list[LeaveRequest]:
     query = select(LeaveRequest).where(LeaveRequest.organization_id == organization_id)
@@ -145,6 +146,8 @@ def list_requests(
         query = query.where(LeaveRequest.start_date.between(date(year, 1, 1), date(year, 12, 31)))
     if approver_id is not None:
         query = query.where(LeaveRequest.approver_employee_id == approver_id)
+    if type_ids is not None:
+        query = query.where(LeaveRequest.leave_type_id.in_(type_ids))
     if overlapping is not None:
         start, end = overlapping
         query = query.where(LeaveRequest.start_date <= end, LeaveRequest.end_date >= start)

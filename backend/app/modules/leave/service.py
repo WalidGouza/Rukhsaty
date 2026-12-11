@@ -7,12 +7,14 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.core.errors import DomainError, Forbidden
 from app.modules.audit import service as audit
 from app.modules.auth.service import CurrentUser
+from app.modules.delegations import service as delegations
 from app.modules.employees import service as employees
 from app.modules.employees.models import Employee
 from app.modules.employees.service import Actor
@@ -25,11 +27,15 @@ from app.modules.leave.schemas import (
     ApprovedItem,
     Balance,
     BalanceEntry,
+    CarriedOver,
+    CoverageDay,
     HistoryEntry,
     InboxItem,
     LeaveTypeIn,
     OldDays,
     OpeningBalanceIn,
+    Register,
+    RegisterRow,
     Request,
     RequestIn,
 )
@@ -810,8 +816,44 @@ def list_my_requests(
     return [_to_schema(r, names) for r in requests]
 
 
-def _can_decide(actor: Actor, request: LeaveRequest) -> bool:
-    return request.approver_employee_id == actor.employee.id or actor.has_any("hr")
+def _decides(
+    session: Session,
+    employee_id: uuid.UUID,
+    request: LeaveRequest,
+    delegates: dict[uuid.UUID, uuid.UUID],
+) -> bool:
+    """BR-GEN-07: the request's approver, or today whoever stands in for them."""
+    approver_id = request.approver_employee_id
+    if approver_id == employee_id:
+        return True
+    delegate_id = delegates.get(approver_id)
+    if delegate_id != request.employee_id:
+        return delegate_id == employee_id
+    # BR-GEN-03: the delegate's own request goes to the next approver instead
+    approver = employees.get_employee(session, request.organization_id, approver_id)
+    following = employees.find_approver(session, approver)
+    if following and following.id == request.employee_id:
+        following = employees.find_approver(session, following)
+    return following is not None and following.id == employee_id
+
+
+def _can_decide(session: Session, actor: Actor, request: LeaveRequest) -> bool:
+    return actor.has_any("hr") or _decides(
+        session,
+        actor.employee.id,
+        request,
+        delegations.active_delegates(session, actor.organization_id),
+    )
+
+
+def _waiting_for(session: Session, org_id: uuid.UUID, employee_id: uuid.UUID) -> list[LeaveRequest]:
+    """Submitted requests this employee decides today, as approver or delegate."""
+    delegates = delegations.active_delegates(session, org_id)
+    return [
+        r
+        for r in repository.list_requests(session, org_id, statuses=("SUBMITTED",))
+        if r.employee_id != employee_id and _decides(session, employee_id, r, delegates)
+    ]
 
 
 def request_history(
@@ -823,7 +865,7 @@ def request_history(
     request = repository.get_request(session, org_id, request_id)
     if request is None:
         raise RequestNotFound
-    if request.employee_id != actor.employee.id and not _can_decide(actor, request):
+    if request.employee_id != actor.employee.id and not _can_decide(session, actor, request):
         raise Forbidden
     entries = audit.history(session, org_id, "leave_request", request.id)
     people = employees.get_employees_by_user(
@@ -845,16 +887,15 @@ def request_history(
 
 
 def inbox(session: Session, current_user: CurrentUser) -> list[InboxItem]:
-    """Submitted requests the caller decides: their team's, and every one for HR (RUK-37)."""
+    """Submitted requests the caller decides: their team's, those of a manager they stand in
+    for, and every one for HR (RUK-37, RUK-40)."""
     actor = employees.get_actor(session, current_user)
     org_id = actor.organization_id
-    requests = repository.list_requests(
-        session,
-        org_id,
-        statuses=("SUBMITTED",),
-        approver_id=None if actor.has_any("hr") else actor.employee.id,
-    )
-    requests = [r for r in requests if r.employee_id != actor.employee.id]  # BR-GEN-03
+    if actor.has_any("hr"):
+        requests = repository.list_requests(session, org_id, statuses=("SUBMITTED",))
+        requests = [r for r in requests if r.employee_id != actor.employee.id]  # BR-GEN-03
+    else:
+        requests = _waiting_for(session, org_id, actor.employee.id)
     if not requests:
         return []
     names = _type_names(session, org_id)
@@ -864,6 +905,8 @@ def inbox(session: Session, current_user: CurrentUser) -> list[InboxItem]:
     for request in sorted(requests, key=lambda r: (r.start_date, r.id)):
         employee = people[request.employee_id]
         leave_type = types[request.leave_type_id]
+        department = employees.department_of(session, employee)
+        limit = department.max_absent if department else None
         available = (
             _balance(
                 session, org_id, employee.id, leave_type, request.start_date.year
@@ -875,9 +918,11 @@ def inbox(session: Session, current_user: CurrentUser) -> list[InboxItem]:
             InboxItem(
                 request=_to_schema(request, names),
                 employee=employees.full_name(employee),
-                department=employees.department_name(session, employee),
+                department=department.name if department else None,
                 available_after_approval=available,
                 absent_colleagues=_absent_colleagues(session, employee, request),
+                max_absent=limit,
+                coverage=_coverage(session, employee, request, limit) if limit is not None else [],
             )
         )
     return items
@@ -922,13 +967,40 @@ def _absent_colleagues(session: Session, employee: Employee, request: LeaveReque
     return sorted({employees.full_name(people[a.employee_id]) for a in absences})
 
 
+def _coverage(
+    session: Session, employee: Employee, request: LeaveRequest, limit: int
+) -> list[CoverageDay]:
+    """BR-LEAVE-12: the working days when approving would leave more people of the department
+    absent than its threshold. Only approved leave counts, and half a day counts as a day."""
+    org_id = employee.organization_id
+    ids = employees.department_colleague_ids(session, employee)
+    people = employees.get_employees(session, org_id, {*ids, employee.id})
+    active = [i for i in ids if people[i].status == "active"]
+    away = absences(
+        session, org_id, active, request.start_date, request.end_date, include_pending=False
+    )
+    rest = organizations.rest_days(session, org_id)
+    holidays = organizations.holiday_dates(session, org_id, request.start_date, request.end_date)
+    days = []
+    for offset in range((request.end_date - request.start_date).days + 1):
+        day = request.start_date + timedelta(days=offset)
+        if day.isoweekday() in rest or day in holidays:
+            continue
+        absent = {a.employee_id for a in away if a.start_date <= day <= a.end_date}
+        absent.add(employee.id)
+        if len(absent) > limit:
+            names = sorted(employees.full_name(people[i]) for i in absent)
+            days.append(CoverageDay(day=day, absent=names))
+    return days
+
+
 def _decision_request(session: Session, actor: Actor, request_id: uuid.UUID) -> LeaveRequest:
     request = repository.get_request(session, actor.organization_id, request_id, for_update=True)
     if request is None:
         raise RequestNotFound
     if request.employee_id == actor.employee.id:
         raise SelfApproval  # BR-GEN-03, even for HR
-    if not _can_decide(actor, request):
+    if not _can_decide(session, actor, request):
         raise Forbidden
     return request
 
@@ -996,6 +1068,65 @@ def hr_cancel(
     _transition(session, current_user, request, "hr_cancel", reason)
     session.commit()
     return _schema(session, request)
+
+
+# --- The annual leave register (RUK-51; BR-LEAVE-15) --------------------------------------------
+
+NOTICE = timedelta(days=30)
+
+
+def register(session: Session, current_user: CurrentUser, year: int) -> Register:
+    """Annual leave that starts in the year, still approved or cancelled since."""
+    employees.get_actor(session, current_user).require_any("hr")
+    org_id = current_user.organization_id
+    types = repository.list_types(session, org_id, include_archived=True)
+    type_ids = [t.id for t in types if t.is_annual]
+    people = {e.id: e for e in employees.all_employees(session, org_id)}
+    departments = employees.department_names(session, org_id)
+    tz = ZoneInfo(organizations.get_organization(session, org_id).timezone)
+
+    rows = []
+    for r in repository.list_requests(
+        session, org_id, statuses=("APPROVED", "CANCELLED"), year=year, type_ids=type_ids
+    ):
+        if r.decided_at is None:  # cancelled before anyone approved it
+            continue
+        approved_on = r.decided_at.astimezone(tz).date()
+        rows.append(
+            RegisterRow(
+                employee=employees.full_name(people[r.employee_id]),
+                department=departments.get(people[r.employee_id].department_id),
+                start_date=r.start_date,
+                end_date=r.end_date,
+                start_half=r.start_half,
+                end_half=r.end_half,
+                working_days=r.working_days,
+                approved_on=approved_on,
+                cancelled=r.status == "CANCELLED",
+                short_notice=r.start_date - approved_on < NOTICE,
+            )
+        )
+
+    carried: dict[uuid.UUID, Decimal] = {}
+    for type_id in type_ids:
+        for e in repository.list_entries(session, org_id, type_id=type_id):
+            if e.period < year:
+                carried[e.employee_id] = carried.get(e.employee_id, Decimal(0)) + e.days
+        for h in repository.list_held_days(session, org_id, type_id=type_id):
+            if h.year < year:
+                carried[h.employee_id] = carried.get(h.employee_id, Decimal(0)) - h.days
+    return Register(
+        rows=sorted(rows, key=lambda row: (row.start_date, row.employee)),
+        carried_over=[
+            CarriedOver(
+                employee=employees.full_name(e),
+                department=departments.get(e.department_id),
+                days=carried[e.id],
+            )
+            for e in people.values()
+            if carried.get(e.id)
+        ],
+    )
 
 
 # --- Availability, for the dashboard (RUK-48) ---------------------------------------------------
@@ -1066,8 +1197,4 @@ def available_balances(
 
 def pending_decisions(session: Session, organization_id: uuid.UUID, approver_id: uuid.UUID) -> int:
     """Submitted requests waiting for this approver."""
-    return len(
-        repository.list_requests(
-            session, organization_id, statuses=("SUBMITTED",), approver_id=approver_id
-        )
-    )
+    return len(_waiting_for(session, organization_id, approver_id))

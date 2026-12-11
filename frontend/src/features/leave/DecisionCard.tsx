@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { initials } from '../../app/session.ts'
 import { days, t } from '../../shared/i18n.ts'
 import { WarningIcon } from '../../shared/icons.tsx'
-import { datesText } from './format.ts'
+import { coverageLines, datesText } from './format.ts'
 import type { InboxItem } from './types.ts'
 
 /**
  * A request waiting for a decision (design: ManagerHome). Rejecting needs a comment (BR-GEN-06).
- * The warning lists colleagues of the same department already away (BR-LEAVE-12 is not built yet:
- * there is no threshold, so it is information, never a block).
+ * The first warning lists colleagues of the same department also away; the second the days above
+ * the department's threshold (BR-LEAVE-12). Neither blocks the approval.
  */
 export function DecisionCard({
   item,
@@ -67,6 +67,19 @@ export function DecisionCard({
             {item.absent_colleagues.length > 1 ? t('decision.alsoAwayMany') : t('decision.alsoAwayOne')}
           </span>
         </p>
+      )}
+      {item.coverage.length > 0 && (
+        <div className="warning">
+          <WarningIcon />
+          <div>
+            <p>
+              {t('decision.coverage')} ({item.max_absent}) :
+            </p>
+            {coverageLines(item.coverage).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        </div>
       )}
       <label className="field">
         {t('approvals.comment')}

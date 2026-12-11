@@ -25,6 +25,7 @@ from app.modules.leave.schemas import (
     OldDays,
     OpeningBalanceIn,
     Preview,
+    Register,
     Request,
     RequestIn,
 )
@@ -155,6 +156,11 @@ def list_approved(
     db: Db, caller: Caller, year: Annotated[int, Query(ge=2000, le=2100)]
 ) -> list[ApprovedItem]:
     return service.list_approved(db, caller, year)
+
+
+@router.get("/register")
+def register(db: Db, caller: Caller, year: Annotated[int, Query(ge=2000, le=2100)]) -> Register:
+    return service.register(db, caller, year)
 
 
 @router.post("/requests/{request_id}/hr-cancel")

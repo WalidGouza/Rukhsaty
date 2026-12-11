@@ -15,6 +15,7 @@ CORE_TABLES = {
     "leave_balance_entry",
     "leave_request",
     "account_link",
+    "delegation",
 }
 
 

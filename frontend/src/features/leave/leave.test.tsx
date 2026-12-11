@@ -77,11 +77,13 @@ test('the decision card shows the balance before and after, and who else is away
         department: 'Opérations',
         available_after_approval: 8.5,
         absent_colleagues: ['Mehdi Kettani'],
+        max_absent: 1,
+        coverage: [{ day: '2026-12-22', absent: ['Fatima Idrissi', 'Mehdi Kettani'] }],
       }}
       decide={async () => null}
     />,
   )
-  for (const word of ['Fatima Zahra Ouazzani', 'Opérations', '13 →', '8,5 jours', 'Mehdi Kettani', 'Approuver le congé', 'Refuser']) {
+  for (const word of ['Fatima Zahra Ouazzani', 'Opérations', '13 →', '8,5 jours', 'Mehdi Kettani', 'dépasse son maximum', 'Approuver le congé', 'Refuser']) {
     expect(html).toContain(word)
   }
 })

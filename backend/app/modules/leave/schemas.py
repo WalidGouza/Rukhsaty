@@ -81,17 +81,52 @@ class HistoryEntry(BaseModel):
     at: datetime
 
 
+class CoverageDay(BaseModel):
+    """A day with more people absent than the department allows (BR-LEAVE-12)."""
+
+    day: Date
+    absent: list[str]  # the requester included
+
+
 class InboxItem(BaseModel):
     request: Request
     employee: str
     department: str | None
     available_after_approval: float | None  # None: the type has no balance
     absent_colleagues: list[str]
+    max_absent: int | None  # the department's threshold
+    coverage: list[CoverageDay]  # only days above it
 
 
 class ApprovedItem(BaseModel):
     request: Request
     employee: str
+
+
+class RegisterRow(BaseModel):
+    employee: str
+    department: str | None
+    start_date: Date
+    end_date: Date
+    start_half: bool
+    end_half: bool
+    working_days: float
+    approved_on: Date
+    cancelled: bool
+    short_notice: bool  # approved less than 30 days before it starts
+
+
+class CarriedOver(BaseModel):
+    employee: str
+    department: str | None
+    days: float
+
+
+class Register(BaseModel):
+    """The year's annual leave: the departure list is the rows that aren't cancelled."""
+
+    rows: list[RegisterRow]
+    carried_over: list[CarriedOver]
 
 
 class BalanceEntry(BaseModel):

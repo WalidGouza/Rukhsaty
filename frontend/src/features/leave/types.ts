@@ -45,12 +45,17 @@ export type HistoryEntry = {
   at: string
 }
 
+export type CoverageDay = { day: string; absent: string[] }
+
 export type InboxItem = {
   request: LeaveRequest
   employee: string
   department: string | null
   available_after_approval: number | null
   absent_colleagues: string[]
+  max_absent: number | null
+  /** Days that would go above max_absent (BR-LEAVE-12). */
+  coverage: CoverageDay[]
 }
 
 export type ApprovedItem = { request: LeaveRequest; employee: string }

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint, false
+from sqlalchemy import CheckConstraint, ForeignKey, SmallInteger, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, OrganizationScoped
@@ -16,6 +16,8 @@ class Department(OrganizationScoped, Base):
     name: Mapped[str] = mapped_column(String(120))
     # Never deleted (BR-GEN-05 spirit): archived departments leave pickers but stay on history
     archived: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # More people absent on one day: approvers are warned (BR-LEAVE-12). None: never.
+    max_absent: Mapped[int | None] = mapped_column(SmallInteger)
 
     __table_args__ = (UniqueConstraint("organization_id", "name"),)
 

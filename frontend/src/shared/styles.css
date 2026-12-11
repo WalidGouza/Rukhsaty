@@ -1693,3 +1693,78 @@ details > summary {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* ---------- Absence calendar: a whole month, names stay in view while it scrolls ---------- */
+
+.calendar .loom {
+  --name-col: 200px;
+  min-width: calc(var(--name-col) + var(--days) * 1.3rem);
+}
+
+.calendar .loom__row {
+  grid-template-columns: var(--name-col) repeat(var(--days), minmax(1.175rem, 1fr));
+  gap: 2px;
+}
+
+.calendar .loom__row > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  align-self: stretch;
+  background: var(--surface);
+}
+
+@media (min-width: 600px) {
+  .calendar .loom__day small {
+    font-size: 0.625rem;
+    letter-spacing: -0.03em;
+  }
+}
+
+@media (max-width: 599px) {
+  .calendar .loom {
+    --name-col: 9rem;
+    min-width: calc(var(--name-col) + var(--days) * 1.75rem);
+  }
+
+  .calendar .avatar {
+    display: none;
+  }
+}
+
+/* ---------- Print: only the document itself (annual leave register) ---------- */
+
+@media print {
+  .sidebar,
+  .topbar,
+  .tabbar,
+  .fab,
+  .no-print {
+    display: none;
+  }
+
+  .shell {
+    display: block;
+  }
+
+  body {
+    background: var(--surface);
+  }
+
+  .main,
+  .card {
+    padding: 0;
+  }
+
+  .card::after {
+    content: none;
+  }
+
+  .scroll-x {
+    overflow: visible;
+  }
+
+  .table tr {
+    break-inside: avoid;
+  }
+}

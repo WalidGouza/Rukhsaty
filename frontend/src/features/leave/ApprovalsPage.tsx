@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useSession } from '../../app/session.ts'
 import { api } from '../../shared/api.ts'
 import { days, t } from '../../shared/i18n.ts'
 import { DecisionCard } from './DecisionCard.tsx'
+import DelegationsCard from './DelegationsCard.tsx'
 import { datesText } from './format.ts'
 import type { ApprovedItem, InboxItem } from './types.ts'
 
@@ -11,6 +13,7 @@ const thisYear = new Date().getFullYear()
 export default function ApprovalsPage() {
   const { profile, failure, version, changed } = useSession()
   const isHr = profile.roles.includes('hr')
+  const [year, setYear] = useState(thisYear)
   const [inbox, setInbox] = useState<InboxItem[] | null>(null)
   const [approved, setApproved] = useState<ApprovedItem[] | null>(null)
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
@@ -20,10 +23,10 @@ export default function ApprovalsPage() {
       .then(setInbox)
       .catch((err) => setNotice({ text: failure(err), error: true }))
     if (isHr)
-      api<ApprovedItem[]>(`/leave/approved?year=${thisYear}`)
+      api<ApprovedItem[]>(`/leave/approved?year=${year}`)
         .then(setApproved)
         .catch((err) => setNotice({ text: failure(err), error: true }))
-  }, [failure, isHr])
+  }, [failure, isHr, year])
   useEffect(reload, [reload, version])
 
   async function decide(path: string, body: object) {
@@ -56,11 +59,27 @@ export default function ApprovalsPage() {
         {inbox?.map((item) => <DecisionCard key={item.request.id} item={item} decide={decide} />)}
       </section>
 
+      {(isHr || profile.roles.includes('manager')) && <DelegationsCard />}
+
       {isHr && (
         <section aria-labelledby="approved-title" className="card">
-          <h2 id="approved-title" className="section-title">
-            {t('approvals.approvedTitle')} {thisYear}
-          </h2>
+          <div className="card-head">
+            <h2 id="approved-title" className="section-title">
+              {t('approvals.approvedTitle')}
+            </h2>
+            <div className="filters">
+              <select aria-label={t('register.year')} value={year} onChange={(e) => setYear(Number(e.target.value))}>
+                {[thisYear + 1, thisYear, thisYear - 1].map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+              <Link className="button button--secondary button--small" to="/register">
+                {t('register.open')}
+              </Link>
+            </div>
+          </div>
           {approved?.length === 0 && <p className="empty">{t('approvals.approvedEmpty')}</p>}
           <ul className="rows">
             {approved?.map((item) => (

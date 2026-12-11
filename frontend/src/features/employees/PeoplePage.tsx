@@ -6,7 +6,7 @@ import BalancePanel from '../leave/BalancePanel.tsx'
 import AccountPanel from './AccountPanel.tsx'
 import { mayDeactivate, type EmployeeRecord } from './types.ts'
 
-export type Department = { id: string; name: string; archived: boolean }
+export type Department = { id: string; name: string; archived: boolean; max_absent: number | null }
 
 type Notice = { text: string; error?: boolean } | null
 
@@ -357,8 +357,9 @@ function Departments({
   departments: Department[] | null
   onChanged: (text: string) => void
 }) {
-  const { failure } = useSession()
+  const { failure, profile } = useSession()
   const [error, setError] = useState<string | null>(null)
+  const [limiting, setLimiting] = useState<{ id: string; value: string } | null>(null)
   const [name, setName] = useState('')
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
 
@@ -385,6 +386,14 @@ function Departments({
     if (!renaming) return
     const body = JSON.stringify({ name: renaming.name })
     if (await run(api(`/departments/${renaming.id}`, { method: 'PUT', body }), t('people.deptRenamed'))) setRenaming(null)
+  }
+
+  async function limit(event: FormEvent) {
+    event.preventDefault()
+    if (!limiting) return
+    const body = JSON.stringify({ max_absent: limiting.value === '' ? null : Number(limiting.value) })
+    if (await run(api(`/departments/${limiting.id}/max-absent`, { method: 'PUT', body }), t('people.saved')))
+      setLimiting(null)
   }
 
   return (
@@ -437,7 +446,14 @@ function Departments({
                 </form>
               ) : (
                 <div className="line">
-                  <p className="line__title grow">{d.name}</p>
+                  <div className="grow">
+                    <p className="line__title">{d.name}</p>
+                    {d.max_absent !== null && (
+                      <p className="sub">
+                        {t('people.limitIs')} {d.max_absent}
+                      </p>
+                    )}
+                  </div>
                   {d.archived ? (
                     <span className="chip chip--deactivated">{t('people.archived')}</span>
                   ) : (
@@ -449,6 +465,15 @@ function Departments({
                       >
                         {t('people.rename')}
                       </button>
+                      {profile.roles.includes('hr') && (
+                        <button
+                          className="button button--secondary button--small"
+                          type="button"
+                          onClick={() => setLimiting({ id: d.id, value: d.max_absent?.toString() ?? '' })}
+                        >
+                          {t('people.limit')}
+                        </button>
+                      )}
                       <button
                         className="button button--quiet button--small"
                         type="button"
@@ -463,6 +488,29 @@ function Departments({
                     </div>
                   )}
                 </div>
+              )}
+              {limiting?.id === d.id && (
+                <form className="panel section" onSubmit={limit}>
+                  <label className="field">
+                    {t('people.limitLabel')}
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000}
+                      autoFocus
+                      value={limiting.value}
+                      onChange={(e) => setLimiting({ id: d.id, value: e.target.value })}
+                    />
+                  </label>
+                  <div className="actions actions--start">
+                    <button className="button button--primary button--small" type="submit">
+                      {t('people.save')}
+                    </button>
+                    <button className="button button--quiet button--small" type="button" onClick={() => setLimiting(null)}>
+                      {t('leave.cancelEdit')}
+                    </button>
+                  </div>
+                </form>
               )}
             </li>
           ))}

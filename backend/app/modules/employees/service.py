@@ -117,13 +117,10 @@ def get_employees_by_user(
     return {e.user_id: e for e in employees if e.user_id}
 
 
-def department_name(session: Session, employee: Employee) -> str | None:
+def department_of(session: Session, employee: Employee) -> Department | None:
     if employee.department_id is None:
         return None
-    department = repository.get_department(
-        session, employee.organization_id, employee.department_id
-    )
-    return department.name if department else None
+    return repository.get_department(session, employee.organization_id, employee.department_id)
 
 
 def department_colleague_ids(session: Session, employee: Employee) -> list[uuid.UUID]:
@@ -138,7 +135,7 @@ def department_colleague_ids(session: Session, employee: Employee) -> list[uuid.
 
 def find_approver(session: Session, employee: Employee) -> Employee | None:
     """BR-GEN-07: the employee's manager, or the first active manager above them.
-    None means HR decides. shortcut: delegations don't exist yet (RUK-40)."""
+    None means HR decides. A delegate may stand in for them: see the delegations module."""
     seen: set[uuid.UUID] = set()
     manager_id = employee.manager_id
     while manager_id and manager_id not in seen:
@@ -286,6 +283,27 @@ def rename_department(
         old = {"name": department.name}
         department.name = name
         _audit(session, current_user, "department.renamed", department, old=old, new={"name": name})
+        session.commit()
+    return department
+
+
+def set_max_absent(
+    session: Session, current_user: CurrentUser, department_id: uuid.UUID, max_absent: int | None
+) -> Department:
+    """The department's coverage threshold (BR-LEAVE-12): HR only."""
+    get_actor(session, current_user).require_any("hr")
+    department = _get_department(session, current_user.organization_id, department_id)
+    if department.max_absent != max_absent:
+        old = {"max_absent": department.max_absent}
+        department.max_absent = max_absent
+        _audit(
+            session,
+            current_user,
+            "department.max_absent_changed",
+            department,
+            old=old,
+            new={"max_absent": max_absent},
+        )
         session.commit()
     return department
 

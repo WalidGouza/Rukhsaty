@@ -8,6 +8,7 @@ import { errorMessage, t } from '../shared/i18n.ts'
 import {
   CalendarIcon,
   CheckIcon,
+  GridIcon,
   HomeIcon,
   LogOutIcon,
   PlusIcon,
@@ -44,14 +45,16 @@ export default function Layout() {
   }, [failure])
 
   const roles = profile?.roles ?? []
-  const approver = roles.includes('manager') || roles.includes('hr')
+  // A delegate approves without the manager role (RUK-40): the API says if something is waiting
+  const approver = roles.includes('manager') || roles.includes('hr') || waiting > 0
+  const signedIn = profile !== null
   useEffect(() => {
-    if (!approver) return
+    if (!signedIn) return
     api<InboxItem[]>('/leave/approvals').then(
       (items) => setWaiting(items.length),
       () => setWaiting(0),
     )
-  }, [approver, version])
+  }, [signedIn, version])
 
   const changed = useCallback(() => setVersion((v) => v + 1), [])
   const requestLeave = useCallback(
@@ -67,11 +70,17 @@ export default function Layout() {
   const items: Item[] = [
     { to: '/home', label: t('nav.home'), icon: <HomeIcon /> },
     { to: '/leave', label: t('nav.leave'), icon: <CalendarIcon /> },
+    {
+      to: '/calendar',
+      label: t('nav.calendar'),
+      icon: <GridIcon />,
+      // The phone tab bar holds five: for HR and Admin, the profile page links to the rest
+      sidebarOnly: roles.includes('hr') || roles.includes('admin'),
+    },
     ...(approver ? [{ to: '/approvals', label: t('nav.approvals'), icon: <CheckIcon />, badge: waiting }] : []),
     ...(roles.includes('hr') || roles.includes('admin')
       ? [
           { to: '/people', label: t('nav.people'), icon: <UsersIcon /> },
-          // The phone tab bar is full: there, the profile page links to it
           { to: '/settings', label: t('nav.settings'), icon: <SlidersIcon />, sidebarOnly: true },
         ]
       : []),
