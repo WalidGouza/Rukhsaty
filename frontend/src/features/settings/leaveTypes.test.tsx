@@ -13,6 +13,7 @@ const annual: LeaveTypeRecord = {
   carry_over_limit: 0,
   half_days_allowed: true,
   requires_document: false,
+  document_above_days: null,
   fixed_days_per_event: null,
   backdating_limit_days: 0,
   archived: false,
@@ -41,4 +42,12 @@ test('an archived type can no longer be changed', () => {
 test('leave type errors from the API have their own French messages', () => {
   for (const code of ['leave_type_exists', 'leave_type_in_use', 'leave_type_not_found', 'leave_type_archived'])
     expect(errorMessage(code)).not.toBe(errorMessage('unknown'))
+})
+
+test('a type says when a document is needed (BR-LEAVE-09)', () => {
+  expect(rules(annual)).not.toContain('Justificatif')
+  expect(rules({ ...annual, requires_document: true })).toMatch(/Justificatif demandé$/)
+  expect(rules({ ...annual, requires_document: true, document_above_days: 4 })).toContain(
+    'Justificatif demandé au-delà de 4 jours',
+  )
 })

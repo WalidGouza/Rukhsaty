@@ -1029,6 +1029,17 @@ textarea {
   font-weight: 400;
 }
 
+.field input::file-selector-button {
+  margin-right: var(--space-3);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
 .field textarea {
   min-height: 4rem;
   resize: vertical;
@@ -1551,6 +1562,12 @@ textarea {
 .figures dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.document-link {
+  min-height: var(--target-min);
+  display: inline-flex;
+  align-items: center;
 }
 
 details > summary {

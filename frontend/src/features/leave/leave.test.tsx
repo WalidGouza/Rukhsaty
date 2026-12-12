@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { days, formatDate } from '../../shared/i18n.ts'
 import { DecisionCard } from './DecisionCard.tsx'
+import { DocumentLink } from './DocumentLink.tsx'
 import { datesText } from './format.ts'
 import { Balances } from './LeavePage.tsx'
 import type { Balance, LeaveRequest } from './types.ts'
@@ -18,6 +19,7 @@ const request: LeaveRequest = {
   working_days: 4.5,
   status: 'SUBMITTED',
   reason: 'Voyage',
+  has_document: false,
   decision_comment: null,
   created_at: '2030-02-01T09:00:00Z',
 }
@@ -86,4 +88,13 @@ test('the decision card shows the balance before and after, and who else is away
   for (const word of ['Fatima Zahra Ouazzani', 'Opérations', '13 →', '8,5 jours', 'Mehdi Kettani', 'dépasse son maximum', 'Approuver le congé', 'Refuser']) {
     expect(html).toContain(word)
   }
+})
+
+test('only people who may open a document get its link', () => {
+  const given = { ...request, has_document: true }
+  expect(text(<DocumentLink request={given} canOpen />)).toContain('href="/api/leave/requests/r1/document"')
+  const manager = text(<DocumentLink request={given} canOpen={false} />)
+  expect(manager).toContain('Justificatif fourni')
+  expect(manager).not.toContain('href')
+  expect(text(<DocumentLink request={request} canOpen />)).toBe('')
 })

@@ -4,6 +4,8 @@ export type LeaveType = {
   uses_balance: boolean
   half_days_allowed: boolean
   requires_document: boolean
+  /** Only above this many working days; null: always. */
+  document_above_days: number | null
   fixed_days_per_event: number | null
 }
 
@@ -18,6 +20,7 @@ export type LeaveRequest = {
   working_days: number
   status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
   reason: string | null
+  has_document: boolean
   decision_comment: string | null
   created_at: string
 }

@@ -27,7 +27,7 @@ def _truncate(engine):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE audit_log, leave_request, leave_balance_entry, leave_type, "
+                "TRUNCATE audit_log, leave_document, leave_request, leave_balance_entry, leave_type, "
                 'public_holiday, revoked_session, role_assignment, employee, department, "user", '
                 "organization CASCADE"
             )

@@ -17,6 +17,7 @@ CORE_TABLES = {
     "account_link",
     "delegation",
     "notification",
+    "leave_document",
 }
 
 

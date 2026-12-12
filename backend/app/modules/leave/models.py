@@ -7,15 +7,17 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    exists,
     false,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.core.database import Base, OrganizationScoped
 
@@ -36,6 +38,8 @@ class LeaveType(OrganizationScoped, Base):
     carry_over_limit: Mapped[Decimal | None] = mapped_column(Days)
     half_days_allowed: Mapped[bool] = mapped_column(default=True)
     requires_document: Mapped[bool] = mapped_column(default=False)
+    # Only above this many working days (BR-LEAVE-09). None: always
+    document_above_days: Mapped[int | None] = mapped_column(SmallInteger)
     fixed_days_per_event: Mapped[Decimal | None] = mapped_column(Days)
     backdating_limit_days: Mapped[int] = mapped_column(SmallInteger, default=0)
     archived: Mapped[bool] = mapped_column(default=False)
@@ -120,3 +124,22 @@ class LeaveRequest(OrganizationScoped, Base):
         CheckConstraint(f"status IN {REQUEST_STATUSES}", name="status"),
         CheckConstraint("end_date >= start_date", name="dates"),
     )
+
+
+class LeaveDocument(OrganizationScoped, Base):
+    """A supporting document, such as a medical certificate (RUK-52, decision 0006)."""
+
+    __tablename__ = "leave_document"
+
+    leave_request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("leave_request.id", ondelete="RESTRICT"), unique=True
+    )
+    content_type: Mapped[str] = mapped_column(String(40))
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+
+
+LeaveRequest.has_document = column_property(
+    exists()
+    .where(LeaveDocument.leave_request_id == LeaveRequest.id)
+    .correlate_except(LeaveDocument)
+)

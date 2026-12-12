@@ -24,7 +24,7 @@ export function TeamSection({
   isRest: (iso: string) => boolean
   today: string
 }) {
-  const { failure, changed } = useSession()
+  const { profile, failure, changed } = useSession()
   const inbox = useView<InboxItem[]>('/leave/approvals')
 
   const [balancesOf, setBalancesOf] = useState<TeamMember | null>(null)
@@ -47,7 +47,7 @@ export function TeamSection({
           <h2 id="decisions" className="section-title">
             {t('home.decisions')}
           </h2>
-          <DecisionCard key={first.request.id} item={first} decide={decide} />
+          <DecisionCard key={first.request.id} item={first} decide={decide} canOpenDocument={profile.roles.includes('hr')} />
           {others.length > 0 && (
             <ul className="queue">
               {others.map((item) => (

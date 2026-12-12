@@ -8,6 +8,8 @@ manager, their direct reports (indirect reports are out of scope in v1).
 |---|---|---|---|---|---|
 | See own profile, balances, requests | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Create, submit or cancel own requests | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Add, replace or remove a supporting document on own draft (RUK-52) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Open a supporting document: one's own, or anyone's for HR once submitted (decision 0006) | own | own | ✓ all | own | own |
 | See team requests and team calendar | | ✓ team | ✓ all | | |
 | Approve or reject leave and missions | | ✓ team | ✓ all (fallback) | | |
 | Delegate approvals (RUK-40) | | ✓ their own | ✓ anyone's | | |

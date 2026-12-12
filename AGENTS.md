@@ -47,6 +47,8 @@ the API allows. Follow the structure of the first finished module (`leave`) when
 - Seed demo data and logins: `cd backend && uv run --env-file ../.env python -m scripts.seed`
 - Monthly leave accrual, to schedule on the 1st of each month (last month; safe to run again):
   `cd backend && uv run --env-file ../.env python -m scripts.accrue`
+- Monthly deletion of old supporting documents, to schedule on the 1st of each month (decision 0006;
+  safe to run again): `cd backend && uv run --env-file ../.env python -m scripts.purge_documents`
 - Backend tests: `cd backend && uv run --env-file ../.env pytest -q`
 - Backend lint/format: `cd backend && uv run ruff check . && uv run ruff format --check .`
 - Add a backend dependency: `cd backend && uv add <package>` (`--dev` for dev-only)

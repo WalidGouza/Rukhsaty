@@ -1,5 +1,5 @@
-import { formatDate, t } from '../../shared/i18n.ts'
-import type { CoverageDay, LeaveRequest } from './types.ts'
+import { days, formatDate, t } from '../../shared/i18n.ts'
+import type { CoverageDay, LeaveRequest, LeaveType } from './types.ts'
 
 /** "mar. 22 déc. → jeu. 24 déc., retour à midi" */
 export function datesText(r: Pick<LeaveRequest, 'start_date' | 'end_date' | 'start_half' | 'end_half'>): string {
@@ -20,4 +20,10 @@ export function coverageLines(coverage: CoverageDay[]): string[] {
   return groups.map(
     (g) => `${g.start === g.end ? formatDate(g.start) : `${formatDate(g.start)} → ${formatDate(g.end)}`} : ${g.who}`,
   )
+}
+
+/** "Justificatif demandé au-delà de 4 jours" (BR-LEAVE-09) */
+export function documentRule(type: LeaveType): string {
+  const above = type.document_above_days
+  return above === null ? t('sheet.document') : `${t('sheet.document')} ${t('document.above')} ${days(above)}`
 }

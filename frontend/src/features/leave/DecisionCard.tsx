@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { initials } from '../../app/session.ts'
 import { days, t } from '../../shared/i18n.ts'
 import { WarningIcon } from '../../shared/icons.tsx'
+import { DocumentLink } from './DocumentLink.tsx'
 import { coverageLines, datesText } from './format.ts'
 import type { InboxItem } from './types.ts'
 
@@ -13,10 +14,12 @@ import type { InboxItem } from './types.ts'
 export function DecisionCard({
   item,
   decide,
+  canOpenDocument = false,
 }: {
   item: InboxItem
   /** Resolves to an error message, or null once the decision is saved. */
   decide: (path: string, body: object) => Promise<string | null>
+  canOpenDocument?: boolean
 }) {
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
@@ -59,6 +62,7 @@ export function DecisionCard({
         )}
       </div>
       {r.reason && <p className="small">« {r.reason} »</p>}
+      <DocumentLink request={r} canOpen={canOpenDocument} />
       {item.absent_colleagues.length > 0 && (
         <p className="warning">
           <WarningIcon />

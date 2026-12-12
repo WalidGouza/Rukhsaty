@@ -20,7 +20,7 @@ from app.modules.employees.models import Employee
 from app.modules.employees.service import Actor
 from app.modules.leave import repository
 from app.modules.leave.default_types import DEFAULT_TYPES
-from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
+from app.modules.leave.models import LeaveBalanceEntry, LeaveDocument, LeaveRequest, LeaveType
 from app.modules.leave.repository import HOLDING_STATUSES
 from app.modules.leave.schemas import (
     AdjustmentIn,
@@ -159,6 +159,21 @@ class SelfApproval(DomainError):
 class CommentRequired(DomainError):
     status_code = 422
     code = "comment_required"
+
+
+class DocumentRequired(DomainError):
+    status_code = 422
+    code = "document_required"
+
+
+class DocumentNotFound(DomainError):
+    status_code = 404
+    code = "document_not_found"
+
+
+class DocumentType(DomainError):
+    status_code = 422
+    code = "document_type"
 
 
 class AlreadyStarted(DomainError):
@@ -626,6 +641,7 @@ def _to_schema(request: LeaveRequest, type_names: dict[uuid.UUID, str]) -> Reque
         working_days=request.working_days,
         status=request.status,
         reason=request.reason,
+        has_document=request.has_document,
         decision_comment=request.decision_comment,
         decided_at=request.decided_at,
         created_at=request.created_at,
@@ -778,8 +794,110 @@ def delete_draft(session: Session, current_user: CurrentUser, request_id: uuid.U
     request = _own_request(session, actor, request_id, for_update=True)
     if request.status != "DRAFT":
         raise NotADraft
+    document = repository.get_document(session, actor.organization_id, request.id)
+    if document:
+        _delete_document(session, document, current_user.user_id, "removed")
     session.delete(request)
     session.commit()
+
+
+# --- Supporting documents (RUK-52; BR-LEAVE-09, decision 0006) ----------------------------------
+
+# What the file starts with → its type and extension. Its name and declared type prove nothing.
+DOCUMENT_TYPES = {
+    b"%PDF-": ("application/pdf", "pdf"),
+    b"\xff\xd8\xff": ("image/jpeg", "jpg"),
+    b"\x89PNG\r\n\x1a\n": ("image/png", "png"),
+}
+
+
+def _audit_document(session, document: LeaveDocument, user_id, action: str) -> None:
+    audit.record(
+        session,
+        organization_id=document.organization_id,
+        actor_user_id=user_id,
+        action=f"leave_document.{action}",
+        entity_type="leave_document",
+        entity_id=document.id,
+        new={"leave_request_id": document.leave_request_id},
+    )
+
+
+def _delete_document(session, document: LeaveDocument, user_id, action: str) -> None:
+    _audit_document(session, document, user_id, action)
+    repository.delete_document(session, document)
+
+
+def _own_draft(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -> LeaveRequest:
+    actor = employees.get_actor(session, current_user)
+    request = _own_request(session, actor, request_id, for_update=True)
+    if request.status != "DRAFT":
+        raise NotADraft
+    return request
+
+
+def save_document(
+    session: Session, current_user: CurrentUser, request_id: uuid.UUID, content: bytes
+) -> None:
+    """One per request: a new one replaces it."""
+    request = _own_draft(session, current_user, request_id)
+    kind = next((t for start, (t, _) in DOCUMENT_TYPES.items() if content.startswith(start)), None)
+    if kind is None:
+        raise DocumentType
+    document = repository.get_document(session, request.organization_id, request.id)
+    action = "replaced" if document else "added"
+    if document is None:
+        document = LeaveDocument(
+            organization_id=request.organization_id, leave_request_id=request.id
+        )
+        session.add(document)
+    document.content_type, document.content = kind, content
+    session.flush()
+    _audit_document(session, document, current_user.user_id, action)
+    session.commit()
+
+
+def remove_document(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -> None:
+    request = _own_draft(session, current_user, request_id)
+    document = repository.get_document(session, request.organization_id, request.id)
+    if document is None:
+        raise DocumentNotFound
+    _delete_document(session, document, current_user.user_id, "removed")
+    session.commit()
+
+
+def open_document(
+    session: Session, current_user: CurrentUser, request_id: uuid.UUID
+) -> tuple[bytes, str, str]:
+    """The file, its type and a name for it. For the employee, and HR once it is submitted:
+    managers and delegates only see that there is one."""
+    actor = employees.get_actor(session, current_user)
+    request = repository.get_request(session, actor.organization_id, request_id)
+    if request is None:
+        raise RequestNotFound
+    own = request.employee_id == actor.employee.id
+    if not own and (not actor.has_any("hr") or request.status == "DRAFT"):
+        raise Forbidden
+    document = repository.get_document(session, actor.organization_id, request.id)
+    if document is None:
+        raise DocumentNotFound
+    content, kind = document.content, document.content_type
+    _audit_document(session, document, current_user.user_id, "opened")
+    session.commit()
+    extension = dict(DOCUMENT_TYPES.values())[kind]
+    return content, kind, f"justificatif.{extension}"
+
+
+def purge_documents(session: Session, org_id: uuid.UUID) -> int:
+    """Deletes those whose leave ended 12 months ago or more. The request stays."""
+    today = organizations.today(session, org_id)
+    # The day before a 29 February that the previous year doesn't have
+    day = today if (today.month, today.day) != (2, 29) else today - timedelta(days=1)
+    documents = repository.list_documents_ended_by(session, org_id, day.replace(year=day.year - 1))
+    for document in documents:
+        _delete_document(session, document, None, "expired")
+    session.commit()
+    return len(documents)
 
 
 def _check_not_in_past(session: Session, org_id: uuid.UUID, leave_type, start: date) -> None:
@@ -809,6 +927,11 @@ def submit(session: Session, current_user: CurrentUser, request_id: uuid.UUID) -
     # Recounted with today's settings: holiday or rest-day changes apply from now on (RUK-28)
     days = _working_days(session, org_id, leave_type, request)
     _check_not_in_past(session, org_id, leave_type, request.start_date)
+
+    above = leave_type.document_above_days
+    needs_document = leave_type.requires_document and (above is None or days > above)
+    if needs_document and not request.has_document:
+        raise DocumentRequired  # BR-LEAVE-09
 
     others = repository.list_requests(
         session,

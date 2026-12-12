@@ -2,10 +2,12 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import Request as HttpRequest
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.errors import DomainError
 from app.modules.auth.router import get_current_user
 from app.modules.auth.service import CurrentUser
 from app.modules.leave import service
@@ -118,6 +120,50 @@ def update_draft(request_id: uuid.UUID, body: RequestIn, db: Db, caller: Caller)
 @router.delete("/requests/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_draft(request_id: uuid.UUID, db: Db, caller: Caller) -> None:
     service.delete_draft(db, caller, request_id)
+
+
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+
+
+class DocumentTooLarge(DomainError):
+    status_code = 413
+    code = "document_too_large"
+
+
+async def _document(request: HttpRequest, _caller: Caller) -> bytes:
+    """The raw file. Stops reading past the limit, whatever Content-Length says."""
+    content = bytearray()
+    async for chunk in request.stream():
+        content += chunk
+        if len(content) > MAX_DOCUMENT_BYTES:
+            raise DocumentTooLarge
+    return bytes(content)
+
+
+@router.put("/requests/{request_id}/document", status_code=status.HTTP_204_NO_CONTENT)
+def save_document(
+    request_id: uuid.UUID, db: Db, caller: Caller, content: Annotated[bytes, Depends(_document)]
+) -> None:
+    service.save_document(db, caller, request_id, content)
+
+
+@router.get("/requests/{request_id}/document")
+def open_document(request_id: uuid.UUID, db: Db, caller: Caller) -> Response:
+    content, media_type, name = service.open_document(db, caller, request_id)
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.delete("/requests/{request_id}/document", status_code=status.HTTP_204_NO_CONTENT)
+def remove_document(request_id: uuid.UUID, db: Db, caller: Caller) -> None:
+    service.remove_document(db, caller, request_id)
 
 
 @router.post("/requests/{request_id}/submit")

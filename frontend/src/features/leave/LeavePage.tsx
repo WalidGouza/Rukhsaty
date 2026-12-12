@@ -5,6 +5,7 @@ import { today } from '../../shared/dates.ts'
 import { days, formatDateTime, label, t } from '../../shared/i18n.ts'
 import { PlusIcon } from '../../shared/icons.tsx'
 import { useLinkTarget } from '../../shared/useLinkTarget.ts'
+import { DocumentLink } from './DocumentLink.tsx'
 import { datesText } from './format.ts'
 import type { Balance, HistoryEntry, LeaveRequest } from './types.ts'
 
@@ -188,6 +189,7 @@ function RequestRow({ request, onEdit, act }: { request: LeaveRequest; onEdit: (
         </div>
         <span className={`chip chip--${request.status.toLowerCase()}`}>{label('status', request.status)}</span>
       </div>
+      <DocumentLink request={request} canOpen />
       {request.decision_comment && (
         <p className="small">
           <span className="muted">{t('leave.decision')} : </span>

@@ -3,10 +3,10 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Integer, cast, extract, func, select
+from sqlalchemy import Integer, cast, delete, extract, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.leave.models import LeaveBalanceEntry, LeaveRequest, LeaveType
+from app.modules.leave.models import LeaveBalanceEntry, LeaveDocument, LeaveRequest, LeaveType
 
 HOLDING_STATUSES = ("SUBMITTED", "APPROVED")  # requests that hold days (BR-LEAVE-03/05)
 
@@ -124,6 +124,39 @@ def get_request(
         LeaveRequest.organization_id == organization_id, LeaveRequest.id == request_id
     )
     return session.scalar(query.with_for_update() if for_update else query)
+
+
+def get_document(
+    session: Session, organization_id: uuid.UUID, request_id: uuid.UUID
+) -> LeaveDocument | None:
+    return session.scalar(
+        select(LeaveDocument).where(
+            LeaveDocument.organization_id == organization_id,
+            LeaveDocument.leave_request_id == request_id,
+        )
+    )
+
+
+def list_documents_ended_by(
+    session: Session, organization_id: uuid.UUID, day: date
+) -> list[LeaveDocument]:
+    """Documents of requests whose last day is that one, or earlier."""
+    return list(
+        session.scalars(
+            select(LeaveDocument)
+            .join(LeaveRequest, LeaveRequest.id == LeaveDocument.leave_request_id)
+            .where(LeaveDocument.organization_id == organization_id, LeaveRequest.end_date <= day)
+        )
+    )
+
+
+def delete_document(session: Session, document: LeaveDocument) -> None:
+    session.execute(
+        delete(LeaveDocument).where(
+            LeaveDocument.organization_id == document.organization_id,
+            LeaveDocument.id == document.id,
+        )
+    )
 
 
 def list_requests(

@@ -6,8 +6,10 @@ import { dayName, eachDay, useRestDays } from '../../shared/calendar.ts'
 import { today } from '../../shared/dates.ts'
 import { days, errorMessage, t } from '../../shared/i18n.ts'
 import { CloseIcon, UsersIcon } from '../../shared/icons.tsx'
+import { documentRule } from './format.ts'
 import type { Balance, LeaveRequest, LeaveType } from './types.ts'
 
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024 // the API's limit
 const MAX_BLOCKS = 23 // about a month of working days; longer requests show the count only
 
 /**
@@ -44,6 +46,10 @@ export default function RequestSheet({
   const [away, setAway] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Once saved, the draft keeps its id: sending again after a refusal must not create another one
+  const savedId = useRef(draft?.id)
+  const [file, setFile] = useState<File | null>(null)
+  const [hasDocument, setHasDocument] = useState(draft?.has_document ?? false)
 
   useEffect(() => {
     const el = dialog.current
@@ -101,21 +107,50 @@ export default function RequestSheet({
   const range = ready ? eachDay(form.start_date, form.end_date, MAX_BLOCKS + 1) : []
   const balance = balances.find((b) => b.leave_type_id === typeId)
   const manager = profile.manager
+  const asksDocument = Boolean(type?.requires_document || hasDocument)
+  const needsDocument =
+    type?.requires_document &&
+    (type.document_above_days === null || (preview?.days ?? 0) > type.document_above_days)
 
   async function save(submit: boolean) {
     setBusy(true)
     setError(null)
     try {
-      const saved = draft
-        ? await api<LeaveRequest>(`/leave/requests/${draft.id}`, { method: 'PUT', body })
-        : await api<LeaveRequest>('/leave/requests', { method: 'POST', body })
-      if (submit) await api(`/leave/requests/${saved.id}/submit`, { method: 'POST' })
+      if (savedId.current) await api(`/leave/requests/${savedId.current}`, { method: 'PUT', body })
+      else savedId.current = (await api<LeaveRequest>('/leave/requests', { method: 'POST', body })).id
+      const base = `/leave/requests/${savedId.current}`
+      if (file && asksDocument) {
+        await api(`${base}/document`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } })
+        setFile(null)
+        setHasDocument(true)
+      }
+      if (submit) await api(`${base}/submit`, { method: 'POST' })
       onSaved()
       onClose()
     } catch (err) {
       setError(failure(err))
+      if (savedId.current) onSaved() // the draft may be new
     } finally {
       setBusy(false)
+    }
+  }
+
+  function pick(input: HTMLInputElement) {
+    const chosen = input.files?.[0]
+    const tooLarge = chosen !== undefined && chosen.size > MAX_DOCUMENT_BYTES
+    if (tooLarge) input.value = ''
+    setFile(tooLarge ? null : (chosen ?? null))
+    setError(tooLarge ? t('error.document_too_large') : null)
+  }
+
+  async function removeDocument() {
+    if (!confirm(t('document.confirmRemove'))) return
+    try {
+      await api(`/leave/requests/${savedId.current}/document`, { method: 'DELETE' })
+      setHasDocument(false)
+      onSaved()
+    } catch (err) {
+      setError(failure(err))
     }
   }
 
@@ -255,6 +290,28 @@ export default function RequestSheet({
             </p>
           )}
 
+          {asksDocument && (
+            <div className="section">
+              <label className="field">
+                <span>
+                  {t('document.title')} <span className="optional">{t(needsDocument ? 'document.needed' : 'sheet.optional')}</span>
+                </span>
+                <input
+                  key={String(hasDocument)} // emptied once the file is sent
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png"
+                  onChange={(e) => pick(e.target)}
+                />
+                <span className="hint">{t(hasDocument ? 'document.replaceHint' : 'document.hint')}</span>
+              </label>
+              {hasDocument && (
+                <button className="button button--quiet button--small" type="button" onClick={removeDocument}>
+                  {t('document.remove')}
+                </button>
+              )}
+            </div>
+          )}
+
           <label className="field">
             <span>
               {manager ? `${t('sheet.noteFor')} ${manager}` : t('sheet.note')}{' '}
@@ -292,6 +349,6 @@ export default function RequestSheet({
 function typeHint(type: LeaveType, balance?: Balance): string {
   if (type.uses_balance && balance?.available != null) return `${days(balance.available)} ${t('sheet.left')}`
   if (type.fixed_days_per_event) return `${days(type.fixed_days_per_event)} ${t('sheet.perEvent')}`
-  if (type.requires_document) return t('sheet.document')
+  if (type.requires_document) return documentRule(type)
   return t('sheet.noBalance')
 }

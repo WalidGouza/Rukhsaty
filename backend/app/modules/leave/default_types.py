@@ -17,6 +17,7 @@ DEFAULT_TYPES = [
         "name": "Congé maladie",
         "uses_balance": False,
         "requires_document": True,
+        "document_above_days": 4,
         "backdating_limit_days": 3,
     },
     {"name": "Congé sans solde", "uses_balance": False},

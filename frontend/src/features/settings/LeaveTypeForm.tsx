@@ -4,7 +4,7 @@ import { api } from '../../shared/api.ts'
 import { t, type MessageKey } from '../../shared/i18n.ts'
 import type { LeaveTypeRecord } from './leaveTypes.ts'
 
-type Numbers = 'accrual_days_per_month' | 'carry_over_limit' | 'fixed_days_per_event' | 'backdating_limit_days'
+type Numbers = 'accrual_days_per_month' | 'carry_over_limit' | 'fixed_days_per_event' | 'backdating_limit_days' | 'document_above_days'
 
 const text = (value: number | null | undefined) => value?.toString() ?? ''
 const number = (value: string) => (value === '' ? null : Number(value))
@@ -25,6 +25,7 @@ export default function LeaveTypeForm({
     is_annual: type?.is_annual ?? false,
     half_days_allowed: type?.half_days_allowed ?? true,
     requires_document: type?.requires_document ?? false,
+    document_above_days: text(type?.document_above_days),
     accrual_days_per_month: text(type?.accrual_days_per_month),
     carry_over_limit: text(type?.carry_over_limit),
     fixed_days_per_event: text(type?.fixed_days_per_event),
@@ -45,6 +46,7 @@ export default function LeaveTypeForm({
           is_annual: form.uses_balance && form.is_annual,
           accrual_days_per_month: form.uses_balance ? number(form.accrual_days_per_month) : null,
           carry_over_limit: form.uses_balance ? number(form.carry_over_limit) : null,
+          document_above_days: form.requires_document ? number(form.document_above_days) : null,
           fixed_days_per_event: number(form.fixed_days_per_event),
           backdating_limit_days: number(form.backdating_limit_days) ?? 0,
         }),
@@ -102,10 +104,9 @@ export default function LeaveTypeForm({
         </>
       )}
       {check('half_days_allowed', 'type.halfDays')}
-      <div>
-        {check('requires_document', 'type.document')}
-        {form.requires_document && <p className="sub">{t('type.documentHint')}</p>}
-      </div>
+      {check('requires_document', 'type.document')}
+      {form.requires_document &&
+        amount('document_above_days', 'type.documentAbove', 'type.documentAboveHint', { min: 1, max: 365, step: 1 })}
       <div className="row">
         {amount('fixed_days_per_event', 'type.fixedDays', 'type.fixedDaysHint', { min: 0.5, max: 366, step: 0.5 })}
         {amount('backdating_limit_days', 'type.backdating', 'type.backdatingHint', { min: 0, max: 365, step: 1 })}

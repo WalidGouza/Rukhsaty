@@ -16,13 +16,16 @@ class LeaveTypeIn(BaseModel):
     carry_over_limit: Decimal | None = Field(default=None, ge=0, le=366, multiple_of=0.5)
     half_days_allowed: bool = True
     requires_document: bool = False
+    document_above_days: int | None = Field(default=None, ge=1, le=365)  # None: always
     fixed_days_per_event: Decimal | None = Field(default=None, gt=0, le=366, multiple_of=0.5)
     backdating_limit_days: int = Field(default=0, ge=0, le=365)
 
     @model_validator(mode="after")
-    def _annual_leave_has_a_balance(self):
+    def _consistent(self):
         if self.is_annual and not self.uses_balance:
             raise ValueError("annual leave uses a balance")
+        if not self.requires_document:
+            self.document_above_days = None
         return self
 
 
@@ -37,6 +40,7 @@ class LeaveType(BaseModel):
     carry_over_limit: float | None
     half_days_allowed: bool
     requires_document: bool
+    document_above_days: int | None
     fixed_days_per_event: float | None
     backdating_limit_days: int
     archived: bool
@@ -67,6 +71,7 @@ class Request(BaseModel):
     working_days: float
     status: str
     reason: str | None
+    has_document: bool
     decision_comment: str | None
     decided_at: datetime | None
     created_at: datetime

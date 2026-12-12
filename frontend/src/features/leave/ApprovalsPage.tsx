@@ -6,6 +6,7 @@ import { days, t } from '../../shared/i18n.ts'
 import { useLinkTarget } from '../../shared/useLinkTarget.ts'
 import { DecisionCard } from './DecisionCard.tsx'
 import DelegationsCard from './DelegationsCard.tsx'
+import { DocumentLink } from './DocumentLink.tsx'
 import { datesText } from './format.ts'
 import type { ApprovedItem, InboxItem } from './types.ts'
 
@@ -59,7 +60,9 @@ export default function ApprovalsPage() {
         </h2>
         {inbox === null && <p className="empty">{t('common.loading')}</p>}
         {inbox?.length === 0 && <p className="empty">{t('approvals.empty')}</p>}
-        {inbox?.map((item) => <DecisionCard key={item.request.id} item={item} decide={decide} />)}
+        {inbox?.map((item) => (
+          <DecisionCard key={item.request.id} item={item} decide={decide} canOpenDocument={isHr} />
+        ))}
       </section>
 
       {(isHr || profile.roles.includes('manager')) && <DelegationsCard />}
@@ -111,6 +114,7 @@ function ApprovedRow({ item, cancel }: { item: ApprovedItem; cancel: (reason: st
         <p className="sub">
           {datesText(item.request)} · {days(item.request.working_days)}
         </p>
+        <DocumentLink request={item.request} canOpen />
       </div>
       <div className="line line--end">
         <label className="field grow">
